@@ -14,11 +14,14 @@ def apply(p, env):
         lk.link(f, os.path.join(rules, stem + ".md"))
     lk.link(os.path.join(env.hub, "skills"), os.path.join(cfg, "skills"))
 
-    # T3 runs Antigravity from its own config root and mirrors only skills/ into it.
+    # T3 runs Antigravity from its own config root; a real skills/ folder there belongs to T3.
     pattern = os.path.join(env.home, ".t3", "userdata", "providers", "antigravity", "*", "config")
     for t3_cfg in sorted(glob.glob(pattern)):
         if os.path.isdir(t3_cfg):
             lk.link(rules, os.path.join(t3_cfg, "rules"))
+            skills = os.path.join(t3_cfg, "skills")
+            if os.path.islink(skills) or not os.path.exists(skills):
+                lk.link(os.path.join(cfg, "skills"), skills)
 
 
 def manual_steps(p, env):

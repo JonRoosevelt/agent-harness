@@ -67,6 +67,19 @@ class ApplyTest(unittest.TestCase):
         again = self.apply()
         self.assertEqual({a.status for a in again.actions} - {"ok", "missing"}, set())
 
+    def test_t3_antigravity_config_gets_rules_and_skills_but_keeps_its_own_skills_folder(self):
+        t3 = os.path.join(self.home, ".t3", "userdata", "providers", "antigravity", "x", "config")
+        os.makedirs(t3)
+        self.apply()
+        gemini = os.path.join(self.home, ".gemini", "config")
+        self.assertEqual(os.path.realpath(os.path.join(t3, "skills")), os.path.realpath(os.path.join(gemini, "skills")))
+        self.assertEqual(os.path.realpath(os.path.join(t3, "rules")), os.path.realpath(os.path.join(gemini, "rules")))
+        os.unlink(os.path.join(t3, "skills"))
+        os.makedirs(os.path.join(t3, "skills"))
+        lk = self.apply()
+        self.assertFalse(os.path.islink(os.path.join(t3, "skills")))
+        self.assertNotIn(os.path.join(t3, "skills"), [a.dest for a in lk.actions])
+
     def test_real_file_is_never_overwritten(self):
         dest = os.path.join(self.home, ".codex", "AGENTS.md")
         touch(dest, "mine")
