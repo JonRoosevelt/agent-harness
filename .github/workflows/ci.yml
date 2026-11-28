@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -m unittest discover tests
+      - name: Setup from the example answers in a throwaway HOME, then check
+        run: |
+          export HOME="$(mktemp -d)"
+          python bin/agent-harness setup --answers examples/answers.json
+          python bin/agent-harness check
+
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Privacy lint (generic shapes; personal terms are checked by the local pre-push hook)
+        run: python tools/privacy_lint.py

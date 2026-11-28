@@ -4,25 +4,37 @@ One hub (`~/.agents`) wired into every coding-agent harness (Claude Code, Cursor
 generated from a private profile. This repo holds the tooling only; rules, skills, memory and notes live
 in your profile (see [docs/profile-schema.md](docs/profile-schema.md)).
 
+<!-- diagram goes here -->
+
+## Use
+
 ```
+agent-harness setup                    # first run: questions, then profile + apply + check (or import an existing profile)
+agent-harness setup --edit voice       # re-ask one section, re-render only its marked block
+agent-harness setup --answers a.json   # no questions (CI, scripts); see examples/answers.json
 agent-harness apply --dry-run          # print the plan
-agent-harness apply                    # link the hub and every enabled harness, generate Cursor hooks
+agent-harness apply                    # link the hub and every enabled harness, fetch missing public skills and rules
 agent-harness check                    # verify the wiring, exit 1 on FAIL
 agent-harness export --lean out.zip    # pack the profile (--with-secrets encrypts tokens)
 agent-harness import out.zip           # restore, apply, check, print manual steps
+agent-harness probe --checkout REPO    # send the profile's probe questions to claude and cursor-agent, save the answers
 ```
 
 Every command takes `--profile` (default `~/.agent-profile`). Python 3.9+, standard library only (`openssl`
-for secrets). Status: `apply`, `check`, `export`, `import` and `refresh` are implemented; `setup` and `probe` are stubs.
+for secrets, `git` or network access for public skills). How the wizard works and what `answers.json` holds:
+[docs/setup.md](docs/setup.md). Two optional skills ship in `skills/` (`harness-check`, `harness-migrate`); setup offers them.
 
 ## Tests
 
 ```
 python3 -m unittest discover tests
+python3 tools/privacy_lint.py          # generic privacy shapes, plus your own terms from a private patterns file
+python3 tests/real_profile.py --profile PROFILE --answers PROFILE/answers.json
 python3 tests/roundtrip.py --profile PROFILE
 python3 tests/parity.py --profile PROFILE --real-home "$HOME" --reference links.txt --fixture fixture.json
 ```
 
+`real_profile.py` shows which settings of a hand-written profile no wizard question covers.
 `roundtrip.py` exports a real profile with `--lean`, imports it into a sandbox `HOME` through the zip's
 `bootstrap.sh` with a local clone of this repo (commit first: the clone is `HEAD`), and compares the sandbox hub
 with the real one by link paths and content hash.
@@ -30,5 +42,9 @@ with the real one by link paths and content hash.
 `parity.py` runs `apply` twice in a throwaway `HOME`, then diffs the link map against `links.txt`
 (`path -> target` per line); see `python3 tests/parity.py --help` for the fixture format.
 To preview a profile without touching your real `HOME`, run `HOME=$(mktemp -d) bin/agent-harness apply --dry-run --profile PROFILE`.
+
+The privacy lint scans tracked and untracked files plus commit messages. Personal terms never go in this repo: put
+them one per line in `~/.agent-profile/privacy-patterns.txt` (or point `AGENT_HARNESS_PRIVACY_PATTERNS` at a file) and run
+`python3 tools/privacy_lint.py --install-pre-push` once to lint before every push.
 
 MIT licensed.
