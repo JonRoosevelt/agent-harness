@@ -82,7 +82,7 @@ class SandboxTest(unittest.TestCase):
 
 
 def setup_args(profile, **kw):
-    base = dict(profile=profile, answers=None, edit=None, import_source=None, force=False, no_apply=False)
+    base = dict(profile=profile, answers=None, edit=None, import_source=None, force=False, no_apply=False, answers_template=None)
     base.update(kw)
     return Namespace(**base)
 
@@ -107,7 +107,9 @@ class Script:
                 answer = reply
                 del self.rules[i]
                 break
-        self.transcript.append(prompt + answer)
+        self.transcript.append(prompt + (answer if isinstance(answer, str) else type(answer).__name__))
+        if not isinstance(answer, str):
+            raise answer
         return answer
 
 

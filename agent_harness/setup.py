@@ -3,12 +3,13 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 from . import answers as ans
-from . import render, rulesrc, skillsrc, tool, transfer
+from . import draft, render, rulesrc, skillsrc, template, tool, transfer
 from .fetch import GitFetcher
 from .finish import apply_check_report, short
-from .prompt import Prompt
+from .prompt import Prompt, Quit
 from .skillsrc import SkillError
 from .wizard import Ctx, collect
 
@@ -44,7 +45,7 @@ def _read(path):
 def load_answers(path):
     try:
         with open(path) as f:
-            data = json.load(f)
+            data = json.loads(template.strip_comments(f.read()))
     except (OSError, json.JSONDecodeError) as e:
         raise SetupError(f"cannot read answers {path}: {e}") from e
     if not isinstance(data, dict):
@@ -280,37 +281,84 @@ def _require_empty(ctx):
 
 def run_setup(args, home, input_fn=input, out=print, fetcher=None, which=shutil.which):
     interactive = not args.answers and not args.import_source
-    prompt = Prompt(interactive, input_fn, out)
+    prompt = Prompt(interactive, input_fn, out, home)
     own = fetcher is None
     fetcher = fetcher or GitFetcher()
     pd = expand(args.profile, home)
     ctx = Ctx(home, pd, prompt, fetcher, which, force=args.force)
+    if interactive and not args.answers_template:
+        log = os.path.join(home, ".agent-harness", time.strftime("setup-%Y%m%d-%H%M%S.log"))
+        prompt.start_log(log)
+        out(f"Session log: {short(log, home)}")
     try:
         return _run(args, ctx, interactive, out)
+    except Quit:
+        saved = os.path.exists(ctx.draft_path) if ctx.draft_path else False
+        out("\nStopped. Nothing was written." + (f" Your answers are saved in {short(ctx.draft_path, home)}; run setup again to resume." if saved else ""))
+        return 130
     except (SetupError, ans.AnswersError, SkillError) as e:
         print(f"setup failed: {e}")
         return 2
     finally:
+        if prompt.log_path:
+            out(f"Session log: {short(prompt.log_path, home)}")
         if own:
             fetcher.close()
 
 
+def write_template(args, home, which):
+    path = expand(args.answers_template, home)
+    if os.path.exists(path) and not args.force:
+        raise SetupError(f"{short(path, home)} exists; use --force to overwrite it")
+    _write(path, template.render(home, which))
+    print(f"Wrote {path}. Edit it (every field has a comment), then run:\n  agent-harness setup --answers {path}")
+    return 0
+
+
+def _offer_resume(ctx, out):
+    saved = draft.load(ctx.draft_path)
+    if not saved:
+        return None, False
+    try:
+        ans.resolve(ctx.home, saved["answers"], ctx.which)
+    except ans.AnswersError:
+        return None, False
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(ctx.draft_path)))
+    pick = ctx.prompt.choice(f"Found an unfinished setup from {when} ({short(ctx.draft_path, ctx.home)})", {
+        "resume": "resume where it stopped", "restart": "start over (ignore the draft)", "discard": "delete the draft and quit"}, "resume")
+    if pick == "discard":
+        draft.delete(ctx.draft_path)
+        out("Draft deleted.")
+        return None, True
+    if pick == "restart":
+        draft.delete(ctx.draft_path)
+        return None, False
+    return saved, False
+
+
 def _run(args, ctx, interactive, out):
     home, pd = ctx.home, ctx.profile_dir
+    if args.answers_template:
+        return write_template(args, home, ctx.which)
     provided = load_answers(expand(args.answers, home)) if args.answers else {}
     if args.edit:
         return _edit(args, ctx, provided)
     source = args.import_source
+    resume = None
     if interactive:
-        out("agent-harness setup: Enter accepts the recommended answer in [brackets].\n")
-        if ctx.prompt.choice("Start from", {"new": "a new profile (answer the questions)",
-                                            "import": "an existing profile (migration zip, folder or private git URL)"}, "new") == "import":
-            source = ctx.prompt.text("Where is it?", "")
+        out("agent-harness setup: Enter accepts the recommended answer in [brackets]. Ctrl+C asks before quitting.\n")
+        ctx.draft_path = draft.path_for(pd)
+        resume, stop = _offer_resume(ctx, out)
+        if stop:
+            return 0
+        if not resume and ctx.prompt.choice("Start from", {"new": "a new profile (answer the questions)",
+                                                           "import": "an existing profile (migration zip, folder or private git URL)"}, "new") == "import":
+            source = ctx.prompt.text("Where is it?", "", path=True)
     if source:
         file = import_profile(source, ctx)
         return apply_check_report(file, home, not args.no_apply, ctx.fetcher)
     _require_empty(ctx)
-    a = collect(ctx, provided)
+    a = collect(ctx, provided, resume=resume)
     pristine = is_empty(pd)
     try:
         file = generate(a, ctx)
@@ -318,6 +366,8 @@ def _run(args, ctx, interactive, out):
         if pristine:
             shutil.rmtree(pd, ignore_errors=True)
         raise
+    if ctx.draft_path:
+        draft.delete(ctx.draft_path)
     out(f"\nWrote {short(file, home)} and the profile folder {short(pd, home)}.")
     for note in ctx.notes:
         out(f"note: {note}")

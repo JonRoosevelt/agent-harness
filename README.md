@@ -12,6 +12,7 @@ in your profile (see [docs/profile-schema.md](docs/profile-schema.md)).
 agent-harness setup                    # first run: questions, then profile + apply + check (or import an existing profile)
 agent-harness setup --edit voice       # re-ask one section, re-render only its marked block
 agent-harness setup --answers a.json   # no questions (CI, scripts); see examples/answers.json
+agent-harness setup --answers-template  # limited terminal? write a commented answers file, edit it in your editor, then setup --answers FILE
 agent-harness apply --dry-run          # print the plan
 agent-harness apply                    # link the hub and every enabled harness, fetch missing public skills and rules
 agent-harness check                    # verify the wiring, exit 1 on FAIL
@@ -23,7 +24,7 @@ agent-harness probe --checkout REPO    # send the profile's probe questions to c
 
 Every command takes `--profile` (default `~/.agent-profile`). Python 3.9+, standard library only (`openssl`
 for secrets, `git` or network access for public skills). How the wizard works and what `answers.json` holds:
-[docs/setup.md](docs/setup.md). Two optional skills ship in `skills/` (`harness-check`, `harness-migrate`); setup offers them.
+[docs/setup.md](docs/setup.md). In a terminal where you cannot copy, paste or press Ctrl+C safely, use the answers-template path described there. Two optional skills ship in `skills/` (`harness-check`, `harness-migrate`); setup offers them.
 
 ## Tests
 

@@ -7,15 +7,45 @@ and backup. Enter accepts the recommended answer. It writes the profile folder (
 (which keeps what is there and never overwrites a hand-written `AGENTS.md`).
 
 ```
-setup [--profile DIR] [--answers FILE] [--edit SECTION] [--import SOURCE] [--force] [--no-apply]
+setup [--profile DIR] [--answers FILE] [--answers-template [FILE]] [--edit SECTION] [--import SOURCE] [--force] [--no-apply]
 ```
 
-- `--answers FILE`: no questions; the file overrides the recommended defaults. Unknown keys are an error.
+- `--answers FILE`: no questions; the file overrides the recommended defaults. Unknown keys are an error. `//` comments are allowed in the file.
+- `--answers-template [FILE]`: write a commented answers file (default `agent-harness-answers.jsonc`), prefilled with the recommended
+  defaults and what was detected here (harnesses, code folders, binaries on `PATH`, enabled Claude plugins). Nothing else is touched and
+  nothing is asked. An existing file is kept unless `--force`.
 - `--edit SECTION`: re-ask one section (or take it from `--answers`), update `answers.json` and `profile.json`,
   re-render only that section's marked block of `AGENTS.md`.
 - `--import SOURCE`: skip the questions and bring an existing profile in; same as choosing it in the first question.
   A profile kept in a private git repo plus a lean zip of the unversioned notes: `setup --import <git URL>`, then `import --notes <zip>` (restores only files the checkout lacks, never replaces one).
 - `--no-apply`: write the profile, skip `apply` and `check`.
+
+## Limited terminals (no copy, paste or safe Ctrl+C)
+
+The recommended path when the terminal is awkward, for example an embedded one:
+
+```
+agent-harness setup --answers-template ~/setup-answers.jsonc   # writes the file, asks nothing
+# edit it in your editor: every field has a comment above it
+agent-harness setup --answers ~/setup-answers.jsonc
+```
+
+The file is JSON with `//` line comments (a `//` inside a string, such as a URL, is not a comment). Delete the fields you
+want left at the recommended default; leave `rules.entries` as `null` to derive the rules from the voice and engineering answers.
+
+## Interactive session
+
+- Each section is labelled `[3/11] voice`. Type `back` (or `<`) at any prompt: on the first prompt of a section it redoes
+  the previous section, later in a section it restarts that section; your earlier answers show as the defaults.
+- Before anything is written the answers are printed as a summary, then `Write the profile? [Y/n/edit <section>]`.
+  `edit voice` re-asks just that section; `n` quits with nothing written.
+- Ctrl+C (or Ctrl+D) never kills the wizard: it asks `Quit setup? [y/N]`, and `N` returns to the same question.
+- Answers are saved after every question in `<profile>.setup-draft.json` (next to the profile folder, mode 600). The next
+  `setup` offers to resume, start over or delete the draft; a successful setup deletes it.
+- Arrow keys, history and backspace work where Python has `readline` (macOS and Linux); Tab completes paths at the prompts
+  that take one. Without `readline` the prompts still work, just without line editing.
+- Every prompt and answer is logged to `~/.agent-harness/setup-<timestamp>.log` (mode 600); its path is printed at the start
+  and at the end. The wizard asks for no secrets, so the log holds none; a prompt that ever takes one must stay out of it.
 
 ## What it writes
 

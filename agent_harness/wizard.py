@@ -2,8 +2,8 @@ import os
 from dataclasses import dataclass, field
 
 from . import answers as ans
-from . import plugins, rulesrc, skillsrc
-from .fetch import Remote
+from . import draft, plugins, rulesrc, skillsrc
+from .prompt import Back, Quit
 from .skillsrc import SkillError
 
 KIND_LABEL = {
@@ -26,6 +26,9 @@ class Ctx:
     force: bool = False
     notes: list = field(default_factory=list)
     moves: list = field(default_factory=list)
+    only: str = None
+    draft_path: str = None
+    suggested: list = None
 
     def say(self, text=""):
         self.prompt.say(text)
@@ -85,6 +88,7 @@ def ask_engineering(ctx, a):
 
 def ask_rules(ctx, a):
     p = ctx.prompt
+    refresh_rules(ctx, a)
     entries = ans.rule_entries(a)
     ctx.say("Rule files are loaded by every harness. Each entry is a public name "
             f"({', '.join(rulesrc.known())}), owner/repo/path/to/file.mdc, or a local file.")
@@ -92,7 +96,7 @@ def ask_rules(ctx, a):
     if entries and not p.yesno("Keep them?", True):
         entries = []
     while True:
-        spec = p.text("Add a rule (Enter to finish)", "")
+        spec = p.text("Add a rule (Enter to finish)", "", path=True)
         if not spec:
             break
         if rulesrc.understood(spec, ctx.home):
@@ -100,6 +104,14 @@ def ask_rules(ctx, a):
         else:
             ctx.say(f"  not a known name, local file or owner/repo/path/to/file.mdc: {spec}")
     a["rules"]["entries"] = entries
+    ctx.suggested = ans.derived_rules(a)
+
+
+def refresh_rules(ctx, a):
+    derived = ans.derived_rules(a)
+    if ctx.suggested is not None and a["rules"]["entries"] == ctx.suggested:
+        a["rules"]["entries"] = derived
+    ctx.suggested = derived
 
 
 def _rule_label(entry):
@@ -164,7 +176,7 @@ def _entry_name(entry):
 
 def ask_skills(ctx, a):
     p, s = ctx.prompt, a["skills"]
-    roots = p.words("Folders holding your git checkouts (to find team skills; also used for .artifacts)", a["projects"]["code_roots"])
+    roots = p.words("Folders holding your git checkouts (to find team skills; also used for .artifacts)", a["projects"]["code_roots"], path=True)
     a["projects"]["code_roots"] = roots
     cands = [(_entry_name(e), "already in your answers", e) for e in s["entries"]]
     founds = [f for f in skillsrc.scan(ctx.skill_ctx(), [os.path.expanduser(r.replace("~", ctx.home, 1)) for r in roots]) if f.kind != "profile"]
@@ -178,7 +190,7 @@ def ask_skills(ctx, a):
     else:
         ctx.say("No existing skills found on this machine.")
     while True:
-        spec = p.text("Add a skill (public name, owner/repo[/path], git URL or local path; Enter to finish)", "")
+        spec = p.text("Add a skill (public name, owner/repo[/path], git URL or local path; Enter to finish)", "", path=True)
         if not spec:
             break
         cands += _add_skill(ctx, spec)
@@ -194,16 +206,21 @@ def _local_cands(ctx, founds, overrides):
 
 
 def _dedupe(ctx, cands):
-    by_name = {}
+    seen, unique = set(), []
     for c in cands:
+        if repr(c[2]) not in seen:
+            seen.add(repr(c[2]))
+            unique.append(c)
+    by_name = {}
+    for c in unique:
         if c[0]:
             by_name.setdefault(c[0], []).append(c)
     drop = set()
     for name, group in by_name.items():
-        if len(group) > 1 and len({repr(c[2]) for c in group}) > 1:
+        if len(group) > 1:
             win = _pick_winner(ctx, name, [c[1] for c in group])
             drop.update(id(c) for i, c in enumerate(group) if i != win)
-    return [c[2] for c in cands if id(c) not in drop]
+    return [c[2] for c in unique if id(c) not in drop]
 
 
 def _add_skill(ctx, spec):
@@ -260,9 +277,10 @@ def ask_plugins(ctx, a):
 
 def ask_projects(ctx, a):
     p, pr = ctx.prompt, a["projects"]
-    pr["code_roots"] = p.words("Folders holding your git checkouts", pr["code_roots"])
+    if ctx.only == "projects":
+        pr["code_roots"] = p.words("Folders holding your git checkouts (.artifacts links go into them)", pr["code_roots"], path=True)
     pr["artifacts_exclude"] = p.words("Repos that must NOT get a .artifacts folder", pr["artifacts_exclude"])
-    pr["memory_dir"] = p.text("Where does agent memory live (folder inside the profile, or a path)?", pr["memory_dir"])
+    pr["memory_dir"] = p.text("Where does agent memory live (folder inside the profile, or a path)?", pr["memory_dir"], path=True)
 
 
 def ask_integrations(ctx, a):
@@ -284,16 +302,16 @@ def ask_bot(ctx, a):
     b["enabled"] = p.yesno("Do you run a bot with its own profile folder (optional)?", b["enabled"])
     if not b["enabled"]:
         return
-    b["dir"] = p.text("Path to the bot's profile folder", b["dir"])
+    b["dir"] = p.text("Path to the bot's profile folder", b["dir"], path=True)
     b["name"] = p.text("What do you call the bot?", b["name"])
     b["exceptions"] = p.multi("Which exceptions apply in bot jobs?", ans.BOT_EXCEPTIONS, b["exceptions"])
 
 
 def ask_backup(ctx, a):
     p, b = ctx.prompt, a["backup"]
-    b["export_dir"] = p.text("Folder for export zips", b["export_dir"])
+    b["export_dir"] = p.text("Folder for export zips", b["export_dir"], path=True)
     b["with_secrets"] = p.yesno("Include secrets (encrypted with a passphrase) in exports by default?", b["with_secrets"])
-    b["secrets"] = p.words("Extra secret files to include when exporting", b["secrets"])
+    b["secrets"] = p.words("Extra secret files to include when exporting", b["secrets"], path=True)
 
 
 ASKERS = {
@@ -303,10 +321,82 @@ ASKERS = {
 }
 
 
-def collect(ctx, provided, only=None):
-    a = ans.resolve(ctx.home, provided, ctx.which)
-    for section in ([only] if only else ans.SECTIONS):
-        if ctx.prompt.interactive:
-            ctx.say(f"\n== {section} ==")
-            ASKERS[section](ctx, a)
+def summary(a):
+    lang, v, e, pr, bk = a["language"], a["voice"], a["engineering"], a["projects"], a["backup"]
+    reply = f"replies in {lang['reply_language']}" if lang["reply"] == "fixed" else "replies mirror each message"
+    voice = v["style"] + f"; headings {v['headings']}, tables {v['tables']}; report {'on' if v['report'] else 'off'}"
+    commits = e["commit_policy"] + (f" ({', '.join(e['commit_workflows'])})" if e["commit_policy"] == "workflows" else "")
+    rows = [
+        ("harnesses", ", ".join(ans.HARNESS_IDS[h] for h in a["harnesses"]) or "none"),
+        ("language", f"{reply}; text others read: {lang['artifacts']}"),
+        ("voice", voice),
+        ("engineering", f"simplest {'on' if e['simplest'] else 'off'}; comments {e['comments']}; commits {commits}"),
+        ("rules", ", ".join(_rule_label(r) for r in ans.rule_entries(a)) or "none"),
+        ("skills", f"{len(a['skills']['entries'])} entries; maintenance skills: {', '.join(a['skills']['bundled']) or 'none'}"),
+        ("plugins", f"{len(a['plugins']['entries'])} recorded"),
+        ("projects", f"checkouts in {', '.join(pr['code_roots']) or 'none'}; memory in {pr['memory_dir']}"),
+        ("integrations", ", ".join(k for k, on in a["integrations"].items() if on) or "none"),
+        ("bot", f"{a['bot']['name']} at {a['bot']['dir']}" if a["bot"]["enabled"] else "none"),
+        ("backup", f"exports to {bk['export_dir']}; secrets {'included' if bk['with_secrets'] else 'left out'}"),
+    ]
+    width = max(len(name) for name, _ in rows)
+    return "\n".join(f"  {name.ljust(width)}  {text}" for name, text in rows)
+
+
+def _redo(ctx, a, section):
+    try:
+        ASKERS[section](ctx, a)
+    except Back:
+        pass
+    refresh_rules(ctx, a)
+
+
+def _confirm(ctx, a):
+    while True:
+        ctx.say("\nSummary:")
+        ctx.say(summary(a))
+        answer = ctx.prompt.ask("Write the profile? [Y/n/edit <section>]: ").lower()
+        if answer in ("", "y", "yes"):
+            return
+        if answer in ("n", "no"):
+            raise Quit()
+        name = answer[4:].strip() if answer.startswith("edit") else answer
+        if name not in ASKERS:
+            ctx.say(f"  answer y, n, or edit <section>: {', '.join(ans.SECTIONS)}")
+            continue
+        ctx.say(f"\n== {name} ==")
+        _redo(ctx, a, name)
+
+
+def collect(ctx, provided, only=None, resume=None):
+    p = ctx.prompt
+    a = ans.resolve(ctx.home, resume["answers"] if resume else provided, ctx.which)
+    ctx.only = only
+    if not p.interactive:
+        return ans.validate(a)
+    sections = [only] if only else list(ans.SECTIONS)
+    i = min(resume["index"], len(sections)) if resume else 0
+    history = [h for h in resume["history"] if h < len(sections)] if resume else []
+    ctx.suggested = resume["suggested"] if resume else None
+    p.back_ok = True
+    if ctx.draft_path and not only:
+        p.before = lambda: draft.save(ctx.draft_path, a, i, history, ctx.suggested)
+    while i < len(sections):
+        ctx.say(f"\n[{i + 1}/{len(sections)}] {sections[i]}")
+        asked = p.asked
+        try:
+            ASKERS[sections[i]](ctx, a)
+        except Back:
+            if p.asked == asked and history:
+                i = history.pop()
+            elif p.asked == asked:
+                ctx.say("  nothing earlier to go back to")
+            continue
+        if p.asked > asked:
+            history.append(i)
+        i += 1
+    refresh_rules(ctx, a)
+    if not only:
+        _confirm(ctx, a)
+    p.back_ok, p.before = False, None
     return ans.validate(a)
