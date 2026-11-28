@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 build/
 *.egg-info/
+
+# A global gitignore may exclude AGENTS.md; the example profile needs it.
+!AGENTS.md
+!**/AGENTS.md
