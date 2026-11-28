@@ -107,6 +107,7 @@ class Snap:
         out = {"links": self.links}
         out["checkouts"] = self.checkouts()
         out["claude_md"] = self.claude_md()
+        out["rendered"] = self.rendered()
         out["cursor_hooks"] = self.cursor_hooks()
         out["check"] = [f"{r.status} {self.norm(r.name)}" for r in check_mod.run(self.p.file, h)]
         steps = cursor.manual_steps(self.p, Env(h, None))
@@ -135,6 +136,14 @@ class Snap:
         lines = open(path).read().splitlines()
         return {"exists": True, "first_line": lines[0] if lines else "", "has_import": IMPORT_LINE in lines}
 
+    def rendered(self):
+        out = {}
+        for src, rel in ((self.p.antigravity_hooks, ".gemini/config/hooks.json"), (self.p.codex_config, ".codex/config.toml")):
+            path = os.path.join(self.home, rel)
+            if src and os.path.isfile(path):
+                out["~/" + rel] = self.hash_file(path, normalise=True)
+        return out
+
     def cursor_hooks(self):
         out = {}
         path = os.path.join(self.home, ".cursor", "hooks.json")
@@ -151,7 +160,7 @@ class Snap:
 
 def diff(a, b):
     out = []
-    for section in ("links", "checkouts", "claude_md", "cursor_hooks", "cursor_user_rules", "check"):
+    for section in ("links", "checkouts", "claude_md", "rendered", "cursor_hooks", "cursor_user_rules", "check"):
         x, y = a.get(section), b.get(section)
         if section == "check":
             for line in sorted(set(x) - set(y)):
