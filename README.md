@@ -25,7 +25,7 @@ agent-harness probe --checkout REPO    # send the profile's probe questions to c
 
 Every command takes `--profile` (default `~/.agent-profile`). Python 3.9+, standard library only; the optional `[tui]` extra adds questionary for the setup prompts (`openssl`
 for secrets, `git` or network access for public skills). How the wizard works and what `answers.json` holds:
-[docs/setup.md](docs/setup.md). In a terminal where you cannot copy, paste or press Ctrl+C safely, use the answers-template path described there. Two optional skills ship in `skills/` (`harness-check`, `harness-migrate`); setup offers them.
+[docs/setup.md](docs/setup.md). In a terminal where you cannot copy, paste or press Ctrl+C safely, use the answers-template path described there. Two optional skills ship in `agent_harness/data/skills/` (`harness-check`, `harness-migrate`); setup offers them.
 
 ## Tests
 

@@ -19,4 +19,4 @@ agent-harness = "agent_harness.cli:main"
 include = ["agent_harness*"]
 
 [tool.setuptools.package-data]
-agent_harness = ["data/*", "data/*/*"]
+agent_harness = ["data/*", "data/*/*", "data/*/*/*"]

@@ -7,7 +7,7 @@ import sys
 import time
 
 from . import answers as ans
-from . import draft, render, rulesrc, skillsrc, template, tool, transfer
+from . import draft, render, rulesrc, skillsrc, template, transfer
 from . import tui as tui_mod
 from .fetch import GitFetcher
 from .finish import apply_check_report, short
@@ -21,7 +21,7 @@ OWNED_KEYS = (
 )
 BOT_EXCLUDE = ["logs", ".env", "secrets.json", "*.lock"]
 DEFAULT_EXPORT_DIR = "~/Desktop"
-BUNDLED = os.path.join(tool.ROOT, "skills")
+BUNDLED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "skills")
 GIT_URL = re.compile(r"^(?:https?|ssh|git)://|^[\w.-]+@[\w.-]+:")
 
 

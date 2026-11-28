@@ -8,7 +8,7 @@ from agent_harness import rulesrc, skillsrc
 from agent_harness.apply import run
 from agent_harness.fetch import Remote, parse_remote
 from agent_harness.skillsrc import NeedPick, SkillError
-from fixtures import FakeFetcher, Script, make_home, make_tree, run_setup_quiet, setup_args, write, write_json
+from fixtures import ROOT, FakeFetcher, Script, make_home, make_tree, run_setup_quiet, setup_args, write, write_json
 
 SHA = "c" * 40
 NO_BINARIES = lambda _name: None
@@ -328,3 +328,20 @@ class ApplyFetchTest(SkillBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PackagedDataTest(unittest.TestCase):
+    def test_every_bundled_file_is_covered_by_package_data(self):
+        import glob
+        import re
+
+        from agent_harness.setup import BUNDLED
+
+        with open(os.path.join(ROOT, "pyproject.toml")) as f:
+            globs = re.findall(r'"(data/[^"]+)"', f.read())
+        pkg = os.path.join(ROOT, "agent_harness")
+        covered = {p for g in globs for p in glob.glob(os.path.join(pkg, g))}
+        files = [os.path.join(d, n) for d, _, names in os.walk(BUNDLED) for n in names]
+        self.assertTrue(files)
+        for path in files:
+            self.assertIn(path, covered, f"{os.path.relpath(path, pkg)} would be missing from an installed copy")
