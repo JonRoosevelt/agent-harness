@@ -1,3 +1,4 @@
+import re
 import os
 
 from . import check as check_mod
@@ -8,7 +9,10 @@ from .profile import ProfileError, load
 
 
 def short(text, home):
-    return text.replace(home, "~") if home else text
+    if not home:
+        return text
+    # Only a home at the start of a path, so /private/var/... is not mangled when HOME is /var/...
+    return re.sub(r"(?<![\w/.~-])" + re.escape(home.rstrip("/")) + r"(?=/|\s|$)", "~", text)
 
 
 def print_apply(lk, home, dry_run, verbose):
