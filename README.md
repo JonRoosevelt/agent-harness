@@ -4,7 +4,7 @@ One hub (`~/.agents`) wired into every coding-agent harness (Claude Code, Cursor
 generated from a private profile. This repo holds the tooling only; rules, skills, memory and notes live
 in your profile (see [docs/profile-schema.md](docs/profile-schema.md)).
 
-<!-- diagram goes here -->
+![How it works: you edit ~/.agent-profile, agent-harness apply generates ~/.agents, every tool reads it](docs/how-it-works.png)
 
 ## Use
 
