@@ -134,12 +134,14 @@ def export(profile_file, home, out, lean=False, with_secrets=False):
         return inside and _skipped(os.path.basename(path), is_dir, lean_patterns)
 
     _walk(p.base, PROFILE_PREFIX.rstrip("/"), [], plan, prune)
+    # Archived or copied secret files (an old settings.json in a backup folder) are still secrets.
+    secret_names = sorted({os.path.basename(s) for s in p.backup.secrets})
     for item in p.backup.extra:
         rel = os.path.relpath(item.path, home)
         if rel.startswith(".."):
             raise TransferError(f"backup.extra path is outside HOME: {item.path}")
         if os.path.isdir(item.path):
-            _walk(item.path, HOME_PREFIX + rel, list(item.exclude), plan)
+            _walk(item.path, HOME_PREFIX + rel, list(item.exclude) + secret_names, plan)
 
     secrets_blob = None
     secret_rels = []

@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -64,6 +65,16 @@ class TransferTest(SandboxTest):
         self.assertEqual(tree(restored.profile_dir), want)
         self.assertTrue(os.path.isfile(os.path.join(home, "bot", "brief.md")))
         self.assertTrue(os.access(os.path.join(restored.profile_dir, "scripts", "hello.sh"), os.X_OK))
+
+    def test_copies_of_secret_files_in_extra_folders_stay_out(self):
+        with open(self.profile_file) as f:
+            profile = json.load(f)
+        profile["backup"]["secrets"].append("~/.tool/settings.json")
+        write(self.profile_file, json.dumps(profile))
+        write(os.path.join(self.home, "bot", "archive", "2026-01-01", "settings.json"), '{"env": {"TOKEN": "old"}}')
+        names = zipfile.ZipFile(self.export()).namelist()
+        self.assertIn("home/bot/brief.md", names)
+        self.assertNotIn("home/bot/archive/2026-01-01/settings.json", names)
 
     def test_bootstrap_carries_the_tool_repo(self):
         with zipfile.ZipFile(self.export()) as zf:
