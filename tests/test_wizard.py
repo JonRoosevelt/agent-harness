@@ -61,7 +61,7 @@ class NonInteractiveTest(WizardBase):
             self.assertIn(render.begin(name), agents)
             self.assertIn(render.end(name), agents)
         self.assertNotIn(render.begin("bot"), agents)
-        self.assertIn("`ship-loop`", agents)
+        self.assertIn("`release`", agents)
         self.assertTrue(agents.startswith("---\n"))
 
     def test_saved_answers_roundtrip_to_the_same_profile(self):
@@ -224,7 +224,7 @@ class InteractiveTest(WizardBase):
             (r"How should replies sound", "3"),
             (r"Simplest-solution", "y"),
             (r"Commit and push policy", "2"),
-            (r"Workflow names", "ship-loop, deploy"),
+            (r"Workflow names", "release, deploy"),
             (r"Do you run a bot", "y"),
             (r"Path to the bot", "~/mybot"),
             (r"What do you call the bot", "helper"),
@@ -239,7 +239,7 @@ class InteractiveTest(WizardBase):
         agents = self.agents()
         self.assertIn("Always reply in Spanish", agents)
         self.assertIn("caveman full", agents)
-        self.assertIn("`ship-loop`, `deploy`", agents)
+        self.assertIn("`release`, `deploy`", agents)
         self.assertIn("## Helper", agents)
         profile = load(os.path.join(self.profile, "profile.json"))
         self.assertEqual(profile["rules"]["files"], ["rules/caveman.mdc", "rules/ponytail.mdc"])

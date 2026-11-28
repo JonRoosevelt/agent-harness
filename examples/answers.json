@@ -1,8 +1,8 @@
 {
   "harnesses": ["claude", "cursor", "codex", "antigravity"],
   "language": { "reply": "mirror", "artifacts": "English" },
-  "voice": { "style": "plain", "closing_questions": false, "report": true, "report_headings": ["Blocked on me", "Changed", "Found"] },
-  "engineering": { "simplest": false, "comments": "why-only", "commit_policy": "workflows", "commit_workflows": ["ship-loop"] },
+  "voice": { "style": "plain", "closing_questions": false, "report": true, "report_headings": ["Summary", "Changes", "Open questions"] },
+  "engineering": { "simplest": false, "comments": "why-only", "commit_policy": "workflows", "commit_workflows": ["release"] },
   "rules": { "entries": [] },
   "skills": { "entries": [], "bundled": ["harness-check", "harness-migrate"] },
   "projects": { "code_roots": ["~/code"], "artifacts_exclude": [], "memory_dir": "memory" },

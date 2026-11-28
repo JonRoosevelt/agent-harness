@@ -41,7 +41,7 @@ All keys optional; this is the shape with its recommended defaults.
   "language": { "reply": "mirror | fixed", "reply_language": "", "artifacts": "English" },
   "voice": { "style": "plain | caveman-lite | caveman-full | caveman-ultra | custom", "custom": "",
              "headings": "avoid | allow", "tables": "avoid | allow", "closing_questions": false,
-             "report": true, "report_headings": ["Blocked on me", "Changed", "Found"] },
+             "report": true, "report_headings": ["Summary", "Changes", "Open questions"] },
   "engineering": { "simplest": false, "comments": "why-only | normal",
                    "commit_policy": "ask | workflows | autonomous", "commit_workflows": [] },
   "rules": { "entries": null },

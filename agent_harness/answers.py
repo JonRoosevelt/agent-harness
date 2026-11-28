@@ -29,7 +29,7 @@ BOT_EXCEPTIONS = {
     "memory_proposals": "\"Remember this\" and corrections become a knowledge proposal as the bot's brief says, not a write to ~/.agents/memory/.",
 }
 INTEGRATION_BINARIES = {"rtk": "rtk", "code_review_graph": "code-review-graph"}
-DEFAULT_REPORT = ["Blocked on me", "Changed", "Found"]
+DEFAULT_REPORT = ["Summary", "Changes", "Open questions"]
 
 
 class AnswersError(Exception):
