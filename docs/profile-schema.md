@@ -30,8 +30,12 @@ All fields except `version` are optional; a missing field means that wiring is s
 | `projects_dir` | path | Linked as `~/.agents/projects`. Each folder `<repo>` inside it is exposed as `.artifacts` in every checkout and worktree whose `origin` remote is named `<repo>`, and `/.artifacts` is added to the repo's `info/exclude`. |
 | `code_roots` | list of paths | Folders whose direct children are checkouts. Symlinked children are skipped. |
 | `artifacts_exclude` | list of repo names | Repos that have a folder in `projects_dir` but must not get a `.artifacts` link. |
-| `cursor_hooks.dir`, `cursor_hooks.config` | paths | `~/.cursor/hooks`, `~/.cursor/hooks.json`. |
+| `cursor_hooks` | object | Generates `~/.cursor/hooks.json` and the scripts in `~/.cursor/hooks/`. See below. |
+| `cursor_user_rules` | path to a text file | Text `import` prints as the manual "Cursor account User Rules" step. |
 | `links` | list of `{src, dest}` | Escape hatch: extra links, applied last. |
+| `backup` | object | What `export` packs besides the profile folder. See below. |
+| `bot` | `{dir, brief?, policy?}` | Optional bot profile folder (defaults `brief.md`, `policy.md` inside it); `check` verifies the brief loads `~/.agents/AGENTS.md`. |
+| `check` | object | Personal inputs for `check`. See below. |
 
 ### Skills
 
@@ -49,6 +53,74 @@ All fields except `version` are optional; a missing field means that wiring is s
 
 Antigravity reads `~/.gemini/config/skills`, linked to `~/.agents/skills`; the T3 mirror
 (`~/.t3/userdata/providers/antigravity/*/config/rules`) is linked to `~/.gemini/config/rules`.
+
+### Cursor hooks
+
+```json
+"cursor_hooks": {
+  "instructions": true,
+  "rtk": true,
+  "code_review_graph": true,
+  "extra": [
+    { "event": "sessionStart", "position": "first", "command": "/path/to/tool session" },
+    { "event": "preToolUse", "command": "/path/to/tool pre", "matcher": "Write", "timeout": 10 }
+  ]
+}
+```
+
+- Presence of the key turns generation on: `~/.cursor/hooks.json` becomes a regular file (a link in the way is
+  replaced, a different real file is kept once as `hooks.json.pre-agent-harness`) and the scripts of the enabled
+  integrations are written to `~/.cursor/hooks/`.
+- `instructions`: at session start injects `~/.agents/AGENTS.md` as context and refreshes the `.artifacts` links
+  for the workspace (`agent-harness refresh`). `rtk` rewrites shell commands through `rtk`. `code_review_graph`
+  updates and reports the code-review-graph. The last two scripts do nothing when their binary is missing.
+- `extra`: raw entries for machine tools of your own. `event` and `position` are consumed; every other key
+  (`command`, `matcher`, `timeout`) is copied into the entry. Per event the order is: `position: "first"`
+  extras, the built-ins, then `position: "last"` extras (the default), each group in file order.
+
+### Backup
+
+```json
+"backup": {
+  "extra": [{ "path": "~/some/bot-profile", "exclude": ["logs", ".env", "*.lock"] }],
+  "lean_exclude": ["*.mp4", "artifacts/"],
+  "secrets": ["~/some/bot-profile/.env"]
+}
+```
+
+- `export` packs the whole profile folder (links that stay inside it are kept, others are listed and skipped)
+  plus each `extra` path under HOME, minus its `exclude` names (a trailing `/` matches folders only).
+- `--lean` also drops names matching `lean_exclude` inside `projects_dir`.
+- `--with-secrets` packs the `secrets` files (under HOME) encrypted with `openssl enc -aes-256-cbc -pbkdf2`;
+  the passphrase comes from `MIGRATE_PASSPHRASE` or a prompt.
+
+### Check
+
+All keys optional.
+
+| Key | Meaning |
+|---|---|
+| `personal_paths` | Checkout-relative folders where untracked or ignored files mean personal rules, skills or commands leaked into a checkout. |
+| `personal_files` | Checkout-relative files that must not exist. |
+| `required_skills` | Skills that must exist in `~/.agents/skills`. |
+| `stale_patterns` | Regexes that must not appear in skills, memory, instructions, project notes or the bot policy. |
+| `probe_marker` | Text whose presence anywhere under `~/.agents` (links followed) means a probe answer key is reachable. |
+| `allow_duplicate_skills` | Skill names allowed to exist both in the hub and in a checkout. |
+
+## Commands
+
+- `apply [--dry-run]`: described under Behaviour.
+- `check`: prints `PASS`, `FAIL`, `WARN` or `SKIP` per check and exits 1 on any `FAIL`. `SKIP` means a prerequisite
+  is absent (no checkout of a repo that has notes, no T3 Antigravity config, no bot brief). `WARN` marks duplicate
+  skill names across the hub and checkouts, and linked skills that are neither in git nor in the profile.
+- `refresh [checkout ...]`: links `.artifacts` into the given checkouts (all of them without arguments). Meant for
+  a session-start hook; silent and exit 0 unless the profile is invalid.
+- `export [--lean] [--with-secrets] [out.zip]`: one zip with `profile/`, `home/` (the `backup.extra` paths),
+  `secrets.enc`, `MANIFEST.txt`, `meta.json` and `bootstrap.sh`, which installs this tool (git clone, or pip from
+  git) and runs `import`. The source repo comes from this tool's `origin` remote, or `AGENT_HARNESS_REPO`.
+- `import <zip> [--profile DIR]`: restores into HOME (a differing existing file is kept as `<name>.pre-migrate`),
+  decrypts secrets, runs `apply` and `check`, then prints manual steps (harness logins, the Cursor User Rules text,
+  cloning repos, the bot app).
 
 ## Behaviour
 

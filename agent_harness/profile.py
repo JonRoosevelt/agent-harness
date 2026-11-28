@@ -7,7 +7,7 @@ HARNESSES = ("claude", "cursor", "codex", "antigravity")
 TOP_KEYS = {
     "version", "harnesses", "instructions", "rules", "skills", "commands_dir", "agents_dir",
     "scripts_dir", "memory_dir", "projects_dir", "code_roots", "artifacts_exclude", "cursor_hooks",
-    "links",
+    "cursor_user_rules", "links", "backup", "bot", "check",
 }
 SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
@@ -38,8 +38,48 @@ class Link:
     dest: str
 
 
+@dataclass(frozen=True)
+class CursorHooks:
+    instructions: bool = False
+    rtk: bool = False
+    code_review_graph: bool = False
+    extra: tuple = ()
+
+
+@dataclass(frozen=True)
+class BackupExtra:
+    path: str
+    exclude: tuple = ()
+
+
+@dataclass
+class Backup:
+    extra: list = field(default_factory=list)
+    lean_exclude: list = field(default_factory=list)
+    secrets: list = field(default_factory=list)
+
+
+@dataclass
+class Bot:
+    dir: str
+    brief: str
+    policy: str
+
+
+@dataclass
+class CheckConfig:
+    personal_paths: list = field(default_factory=list)
+    personal_files: list = field(default_factory=list)
+    required_skills: list = field(default_factory=list)
+    stale_patterns: list = field(default_factory=list)
+    probe_marker: str = ""
+    allow_duplicate_skills: list = field(default_factory=list)
+
+
 @dataclass
 class Profile:
+    base: str = ""
+    file: str = ""
     harnesses: list = field(default_factory=list)
     instructions: str = ""
     rules_dir: str = ""
@@ -52,9 +92,12 @@ class Profile:
     projects_dir: str = ""
     code_roots: list = field(default_factory=list)
     artifacts_exclude: list = field(default_factory=list)
-    cursor_hooks_dir: str = ""
-    cursor_hooks_config: str = ""
+    cursor_hooks: object = None
+    cursor_user_rules: str = ""
     links: list = field(default_factory=list)
+    backup: Backup = field(default_factory=Backup)
+    bot: object = None
+    check: CheckConfig = field(default_factory=CheckConfig)
 
 
 class _Reader:
@@ -112,6 +155,70 @@ def _skill(raw, i, rd):
     raise ProfileError(f"{where}.source.kind: expected 'local' or 'github'")
 
 
+def _str_list(value, where):
+    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+        raise ProfileError(f"{where}: expected a list of non-empty strings")
+    return list(value)
+
+
+def _hook_entry(raw, i):
+    where = f"cursor_hooks.extra[{i}]"
+    raw = _object(raw, where, {"event", "position", "command", "matcher", "timeout"})
+    if not isinstance(raw.get("event"), str) or not isinstance(raw.get("command"), str):
+        raise ProfileError(f"{where}: event and command are required strings")
+    if raw.get("position", "last") not in ("first", "last"):
+        raise ProfileError(f"{where}.position: expected 'first' or 'last'")
+    return raw
+
+
+def _cursor_hooks(raw):
+    raw = _object(raw, "cursor_hooks", {"instructions", "rtk", "code_review_graph", "extra"})
+    flags = {}
+    for key in ("instructions", "rtk", "code_review_graph"):
+        flags[key] = raw.get(key, False)
+        if not isinstance(flags[key], bool):
+            raise ProfileError(f"cursor_hooks.{key}: expected true or false")
+    extra = tuple(_hook_entry(e, i) for i, e in enumerate(raw.get("extra", [])))
+    return CursorHooks(extra=extra, **flags)
+
+
+def _backup(raw, rd):
+    raw = _object(raw, "backup", {"extra", "lean_exclude", "secrets"})
+    b = Backup()
+    for i, item in enumerate(raw.get("extra", [])):
+        item = _object(item, f"backup.extra[{i}]", {"path", "exclude"})
+        exclude = _str_list(item.get("exclude", []), f"backup.extra[{i}].exclude")
+        b.extra.append(BackupExtra(rd.path(item.get("path"), f"backup.extra[{i}].path"), tuple(exclude)))
+    b.lean_exclude = _str_list(raw.get("lean_exclude", []), "backup.lean_exclude")
+    b.secrets = rd.path_list(raw.get("secrets", []), "backup.secrets")
+    return b
+
+
+def _bot(raw, rd):
+    raw = _object(raw, "bot", {"dir", "brief", "policy"})
+    folder = rd.path(raw.get("dir"), "bot.dir")
+    return Bot(folder, os.path.join(folder, raw.get("brief", "brief.md")), os.path.join(folder, raw.get("policy", "policy.md")))
+
+
+def _check(raw):
+    raw = _object(raw, "check", {
+        "personal_paths", "personal_files", "required_skills", "stale_patterns", "probe_marker",
+        "allow_duplicate_skills",
+    })
+    c = CheckConfig()
+    for key in ("personal_paths", "personal_files", "required_skills", "stale_patterns", "allow_duplicate_skills"):
+        setattr(c, key, _str_list(raw.get(key, []), f"check.{key}"))
+    for pattern in c.stale_patterns:
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            raise ProfileError(f"check.stale_patterns: bad regex {pattern!r}: {e}") from e
+    c.probe_marker = raw.get("probe_marker", "")
+    if not isinstance(c.probe_marker, str):
+        raise ProfileError("check.probe_marker: expected a string")
+    return c
+
+
 def load(file, home):
     base = os.path.dirname(os.path.abspath(file))
     try:
@@ -123,7 +230,7 @@ def load(file, home):
     if raw.get("version") != 1:
         raise ProfileError("version: expected 1")
     rd = _Reader(base, home)
-    p = Profile()
+    p = Profile(base=base, file=os.path.abspath(file))
 
     p.harnesses = raw.get("harnesses", list(HARNESSES))
     if not isinstance(p.harnesses, list) or any(h not in HARNESSES for h in p.harnesses):
@@ -146,9 +253,13 @@ def load(file, home):
     if not isinstance(p.artifacts_exclude, list) or not all(isinstance(n, str) for n in p.artifacts_exclude):
         raise ProfileError("artifacts_exclude: expected a list of repo names")
 
-    hooks = _object(raw.get("cursor_hooks", {}), "cursor_hooks", {"dir", "config"})
-    p.cursor_hooks_dir = rd.opt_path(hooks, "dir")
-    p.cursor_hooks_config = rd.opt_path(hooks, "config")
+    if "cursor_hooks" in raw:
+        p.cursor_hooks = _cursor_hooks(raw["cursor_hooks"])
+    p.cursor_user_rules = rd.opt_path(raw, "cursor_user_rules")
+    p.backup = _backup(raw.get("backup", {}), rd)
+    if "bot" in raw:
+        p.bot = _bot(raw["bot"], rd)
+    p.check = _check(raw.get("check", {}))
 
     for i, item in enumerate(raw.get("links", [])):
         item = _object(item, f"links[{i}]", {"src", "dest"})

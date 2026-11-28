@@ -79,6 +79,48 @@ class Linker:
         with open(path, "w") as f:
             f.write(new)
 
+    def remove_link(self, path, detail=""):
+        self.record("removed", path, detail)
+        if not self.dry_run:
+            os.unlink(path)
+
+    def write_file(self, path, content, mode=0o644):
+        """Writes a generated file. A link in the way is replaced; a different real file is kept as <name>.pre-agent-harness once."""
+        if os.path.islink(path):
+            self.record("update", path, "replaced link with generated file")
+            if not self.dry_run:
+                os.unlink(path)
+        elif os.path.exists(path):
+            with open(path) as f:
+                same = f.read() == content
+            if same and (os.stat(path).st_mode & 0o777) == mode:
+                self.record("ok", path)
+                return
+            if not same:
+                self.record("update", path, "regenerated")
+                backup = path + ".pre-agent-harness"
+                if not self.dry_run and not os.path.exists(backup):
+                    os.replace(path, backup)
+            else:
+                self.record("update", path, f"mode {oct(mode)}")
+        else:
+            self.record("new", path)
+        if self.dry_run:
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(content)
+        os.chmod(path, mode)
+
+    def replace_link_with_dir(self, path):
+        if not os.path.islink(path):
+            self.mkdir(path)
+            return
+        self.record("update", path, "replaced link with a real folder")
+        if not self.dry_run:
+            os.unlink(path)
+            os.makedirs(path)
+
     def remove_empty_dir(self, path):
         if os.path.islink(path) or not os.path.isdir(path) or os.listdir(path):
             return

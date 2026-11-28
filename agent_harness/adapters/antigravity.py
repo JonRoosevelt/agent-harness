@@ -19,3 +19,7 @@ def apply(p, env):
     for t3_cfg in sorted(glob.glob(pattern)):
         if os.path.isdir(t3_cfg):
             lk.link(rules, os.path.join(t3_cfg, "rules"))
+
+
+def manual_steps(p, env):
+    return ["Antigravity: sign in again."]

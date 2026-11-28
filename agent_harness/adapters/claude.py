@@ -1,21 +1,8 @@
 import os
-import re
+
+from ..repos import checkouts, memory_key
 
 IMPORT_LINE = "@~/.agents/AGENTS.md"
-
-
-def memory_key(checkout):
-    return re.sub(r"[/.]", "-", checkout)
-
-
-def checkouts(code_roots):
-    for root in code_roots:
-        if not os.path.isdir(root):
-            continue
-        for name in sorted(os.listdir(root)):
-            path = os.path.join(root, name)
-            if os.path.isdir(path) and not os.path.islink(path):
-                yield path
 
 
 def apply(p, env):
@@ -39,3 +26,7 @@ def apply(p, env):
         lk.link(p.commands_dir, os.path.join(claude, "commands"))
     if p.agents_dir:
         lk.link(p.agents_dir, os.path.join(claude, "agents"))
+
+
+def manual_steps(p, env):
+    return ["Claude Code: sign in again (claude)."]

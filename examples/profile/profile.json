@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "harnesses": ["claude", "cursor", "codex", "antigravity"],
+  "instructions": "AGENTS.md",
+  "rules": { "dir": "rules", "files": ["rules/concise.mdc"] },
+  "skills": [
+    { "name": "my-skill", "source": { "kind": "local", "path": "skills/my-skill" } }
+  ],
+  "scripts_dir": "scripts",
+  "memory_dir": "memory",
+  "projects_dir": "projects",
+  "code_roots": ["~/code"],
+  "cursor_hooks": {
+    "instructions": true,
+    "rtk": true,
+    "code_review_graph": true,
+    "extra": [
+      { "event": "sessionStart", "position": "first", "command": "/usr/local/bin/example-tool session" },
+      { "event": "preToolUse", "command": "/usr/local/bin/example-tool pre", "matcher": "Write", "timeout": 10 },
+      { "event": "stop", "command": "/usr/local/bin/example-tool stop" }
+    ]
+  },
+  "cursor_user_rules": "cursor/user-rules.txt",
+  "backup": {
+    "extra": [{ "path": "~/bot", "exclude": ["logs", ".env"] }],
+    "lean_exclude": ["*.mp4", "artifacts/"],
+    "secrets": ["~/bot/.env"]
+  },
+  "bot": { "dir": "~/bot" },
+  "check": {
+    "personal_paths": [".cursor/rules"],
+    "personal_files": [".claude/CLAUDE.md"],
+    "required_skills": ["my-skill"],
+    "stale_patterns": ["\\.claude/notes"],
+    "probe_marker": "Probe answer key"
+  }
+}
