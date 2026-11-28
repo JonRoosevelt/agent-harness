@@ -7,7 +7,8 @@ HARNESSES = ("claude", "cursor", "codex", "antigravity")
 TOP_KEYS = {
     "version", "harnesses", "instructions", "rules", "skills", "commands_dir", "agents_dir",
     "scripts_dir", "memory_dir", "projects_dir", "code_roots", "artifacts_exclude", "cursor_hooks",
-    "cursor_user_rules", "links", "backup", "bot", "check", "probe",
+    "cursor_user_rules", "links", "backup", "bot", "check", "probe", "claude", "integrations", "antigravity_hooks",
+    "codex_config",
 }
 SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
@@ -45,6 +46,12 @@ class CursorHooks:
     rtk: bool = False
     code_review_graph: bool = False
     extra: tuple = ()
+
+
+@dataclass(frozen=True)
+class Plugins:
+    marketplaces: tuple = ()
+    plugins: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -105,6 +112,10 @@ class Profile:
     artifacts_exclude: list = field(default_factory=list)
     cursor_hooks: object = None
     cursor_user_rules: str = ""
+    claude_plugins: object = None
+    install_hints: dict = field(default_factory=dict)
+    antigravity_hooks: str = ""
+    codex_config: str = ""
     links: list = field(default_factory=list)
     backup: Backup = field(default_factory=Backup)
     bot: object = None
@@ -197,6 +208,40 @@ def _cursor_hooks(raw):
     return CursorHooks(extra=extra, **flags)
 
 
+PLUGIN_ID = re.compile(r"^[^@\s]+@[^@\s]+$")
+
+
+def _plugins(raw):
+    raw = _object(raw, "claude", {"plugins"})
+    raw = _object(raw.get("plugins", {}), "claude.plugins", {"marketplaces", "plugins"})
+    markets = []
+    for i, m in enumerate(raw.get("marketplaces", [])):
+        m = _object(m, f"claude.plugins.marketplaces[{i}]", {"name", "source"})
+        name, source = m.get("name"), m.get("source")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+            raise ProfileError(f"claude.plugins.marketplaces[{i}].name: expected a plain name")
+        if not isinstance(source, str) or not source or source.startswith("-"):
+            raise ProfileError(f"claude.plugins.marketplaces[{i}].source: expected owner/repo, a git URL or a path")
+        markets.append((name, source))
+    entries = []
+    for i, e in enumerate(raw.get("plugins", [])):
+        e = _object(e, f"claude.plugins.plugins[{i}]", {"name", "enabled"})
+        if not isinstance(e.get("name"), str) or not PLUGIN_ID.match(e["name"]) or e["name"].startswith("-"):
+            raise ProfileError(f"claude.plugins.plugins[{i}].name: expected name@marketplace")
+        if not isinstance(e.get("enabled", True), bool):
+            raise ProfileError(f"claude.plugins.plugins[{i}].enabled: expected true or false")
+        entries.append((e["name"], e.get("enabled", True)))
+    return Plugins(tuple(markets), tuple(entries))
+
+
+def _install_hints(raw):
+    raw = _object(raw, "integrations", {"install_hints"})
+    hints = raw.get("install_hints", {})
+    if not isinstance(hints, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in hints.items()):
+        raise ProfileError("integrations.install_hints: expected an object of binary name to hint text")
+    return dict(hints)
+
+
 def _backup(raw, rd):
     raw = _object(raw, "backup", {"extra", "lean_exclude", "secrets", "export_dir", "with_secrets"})
     b = Backup()
@@ -281,6 +326,11 @@ def load(file, home):
     if "cursor_hooks" in raw:
         p.cursor_hooks = _cursor_hooks(raw["cursor_hooks"])
     p.cursor_user_rules = rd.opt_path(raw, "cursor_user_rules")
+    if "claude" in raw:
+        p.claude_plugins = _plugins(raw["claude"])
+    p.install_hints = _install_hints(raw.get("integrations", {}))
+    p.antigravity_hooks = rd.opt_path(raw, "antigravity_hooks")
+    p.codex_config = rd.opt_path(raw, "codex_config")
     p.backup = _backup(raw.get("backup", {}), rd)
     if "bot" in raw:
         p.bot = _bot(raw["bot"], rd)

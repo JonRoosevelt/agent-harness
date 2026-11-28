@@ -1,6 +1,7 @@
 import os
 
 from . import check as check_mod
+from . import hooks, plugins
 from .apply import ADAPTERS, run
 from .env import Env
 from .profile import ProfileError, load
@@ -28,10 +29,34 @@ def print_check(results, home):
     return fails
 
 
+def plugin_plan(p):
+    if p.claude_plugins is None or "claude" not in p.harnesses:
+        return None
+    pl = plugins.plan(p.claude_plugins)
+    return None if pl.empty and not pl.unknown else pl
+
+
+def plugin_steps(pl):
+    steps = []
+    if pl.cli is False:
+        steps.append("Claude Code plugins: install the claude CLI first.")
+    if plugins.lines(pl):
+        steps.append("Claude Code plugins, run (or `agent-harness apply --install-plugins`):\n\n" + "\n".join("    " + ln for ln in plugins.lines(pl)))
+    for market in pl.unknown:
+        steps.append(f"Claude Code plugins: marketplace {market} is not in profile.json claude.plugins.marketplaces; add its source there.")
+    return steps
+
+
 def manual_steps(p, env):
     steps = []
     for name in p.harnesses:
         steps += ADAPTERS[name].manual_steps(p, env)
+    pl = plugin_plan(p)
+    if pl:
+        steps += plugin_steps(pl)
+    if p.cursor_hooks is not None and "cursor" in p.harnesses:
+        for name, where in hooks.missing(p.cursor_hooks, env.home):
+            steps.append(f"Cursor hook command {name} not found ({where}): {hooks.hint(name, p.install_hints)}.")
     if p.code_roots:
         roots = ", ".join(short(r, env.home) for r in p.code_roots)
         steps.append(f"Clone your repos under {roots}, then rerun `agent-harness apply`: it links .artifacts and Claude's project memory per repo.")

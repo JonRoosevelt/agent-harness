@@ -13,7 +13,7 @@ from .skillsrc import SkillError
 from .wizard import Ctx, collect
 
 OWNED_KEYS = (
-    "harnesses", "instructions", "rules", "skills", "memory_dir", "projects_dir", "code_roots", "artifacts_exclude",
+    "harnesses", "instructions", "rules", "skills", "claude", "memory_dir", "projects_dir", "code_roots", "artifacts_exclude",
     "cursor_hooks", "cursor_user_rules", "bot",
 )
 BOT_EXCLUDE = ["logs", ".env", "secrets.json", "*.lock"]
@@ -123,6 +123,8 @@ def compile_profile(a, rule_files, rule_public, skills):
         rules["public"] = rule_public
     p["rules"] = rules
     p["skills"] = skills
+    if a["plugins"]["entries"] and "claude" in p["harnesses"]:
+        p["claude"] = {"plugins": {"marketplaces": list(a["plugins"]["marketplaces"]), "plugins": list(a["plugins"]["entries"])}}
     p["memory_dir"] = a["projects"]["memory_dir"]
     p["projects_dir"] = a["projects"]["projects_dir"]
     p["code_roots"] = list(a["projects"]["code_roots"])

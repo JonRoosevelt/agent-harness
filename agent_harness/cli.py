@@ -4,11 +4,11 @@ import sys
 
 from . import check as check_mod
 from . import probe as probe_mod
-from . import transfer
+from . import plugins, transfer
 from .adapters import artifacts
 from .apply import run
 from .env import Env
-from .finish import apply_check_report, print_apply, print_check, profile_file_of, short
+from .finish import apply_check_report, plugin_plan, plugin_steps, print_apply, print_check, profile_file_of, short
 from .links import Linker
 from .profile import ProfileError, load
 from .answers import SECTIONS
@@ -25,7 +25,28 @@ def cmd_apply(args):
         print(f"profile error: {e}", file=sys.stderr)
         return 2
     print_apply(lk, home, args.dry_run, args.verbose)
-    return 1 if lk.failed else 0
+    plugins_failed = plugin_install(args, home)
+    return 1 if lk.failed or plugins_failed else 0
+
+
+def plugin_install(args, home):
+    pl = plugin_plan(load(profile_file_of(args.profile), home))
+    if not pl:
+        return False
+    if not args.install_plugins or not pl.cli:
+        print()
+        for step in plugin_steps(pl):
+            print(step)
+        return False
+    if args.dry_run:
+        print("\nwould run:")
+        print("\n".join("  " + ln for ln in plugins.lines(pl)))
+        return False
+    print()
+    results = plugins.install(pl)
+    for line, ok, detail in results:
+        print(f"{'ok' if ok else 'failed':<8}{line}" + ("" if ok or not detail else f" ({detail})"))
+    return not all(ok for _, ok, _ in results)
 
 
 def cmd_check(args):
@@ -119,6 +140,7 @@ def main(argv=None):
 
     ap = with_profile(sub.add_parser("apply", help="link the profile into ~/.agents and every enabled harness"))
     ap.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
+    ap.add_argument("--install-plugins", action="store_true", help="also run the claude plugin commands for missing enabled plugins")
     ap.add_argument("-v", "--verbose", action="store_true", help="also list links already in place")
     with_profile(sub.add_parser("check", help="verify the wiring; exit 1 on any FAIL"))
     rf = with_profile(sub.add_parser("refresh", help="link .artifacts into the given checkouts (session start hook)"))

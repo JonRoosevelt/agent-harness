@@ -3,7 +3,7 @@ import os
 import re
 from dataclasses import dataclass
 
-from . import hooks
+from . import hooks, plugins
 from .adapters.artifacts import LINK_NAME
 from .adapters.claude import IMPORT_LINE
 from .env import Env
@@ -120,6 +120,9 @@ class Checker:
         self.hub_links()
         self.skills()
         self.cursor_hooks()
+        self.hook_binaries()
+        self.rendered_files()
+        self.claude_plugins()
         self.artifacts()
         self.memory()
         self.stale_and_probe()
@@ -258,6 +261,43 @@ class Checker:
             if not (os.path.isfile(script) and os.access(script, os.X_OK) and read_text(script) == text):
                 stale.append(name)
         self.ok(not stale, "Cursor hook scripts are installed and current", "stale: " + ", ".join(stale))
+
+    def hook_binaries(self):
+        p = self.p
+        if p.cursor_hooks is None or "cursor" not in p.harnesses:
+            return
+        lost = hooks.missing(p.cursor_hooks, self.home)
+        for name, where in lost:
+            self.warn(f"Cursor hook command {name} is installed", f"not found ({where}): {hooks.hint(name, p.install_hints)}")
+        if not lost:
+            self.add("PASS", "every command the Cursor hooks call is installed")
+
+    def rendered_files(self):
+        p = self.p
+        wanted = []
+        if "antigravity" in p.harnesses and p.antigravity_hooks:
+            wanted.append((p.antigravity_hooks, os.path.join(self.home, ".gemini", "config", "hooks.json")))
+        if "codex" in p.harnesses and p.codex_config:
+            wanted.append((p.codex_config, os.path.join(self.home, ".codex", "config.toml")))
+        for src, dest in wanted:
+            same = os.path.isfile(src) and os.path.isfile(dest) and read_text(dest) == self.env.render(read_text(src))
+            name = f"{short(dest, self.home)} matches the profile"
+            if same:
+                self.add("PASS", name)
+            else:
+                self.warn(name, "another tool may have rewritten it; keep the profile copy and rerun apply, or copy the change into the profile")
+
+    def claude_plugins(self):
+        p = self.p
+        if p.claude_plugins is None or "claude" not in p.harnesses or not any(on for _, on in p.claude_plugins.plugins):
+            return
+        pl = plugins.plan(p.claude_plugins)
+        lost = pl.install + pl.enable
+        for name in lost:
+            how = "enable" if name in pl.enable else "install"
+            self.warn(f"Claude plugin {name} is installed and enabled", f"{'' if pl.cli else 'claude CLI not found or unreadable; '}run: claude plugin {how} {name}")
+        if not lost:
+            self.add("PASS", "every enabled Claude plugin is installed")
 
     def artifacts(self):
         p = self.p

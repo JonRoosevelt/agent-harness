@@ -2,7 +2,7 @@ import copy
 import os
 import shutil
 
-SECTIONS = ("harnesses", "language", "voice", "engineering", "rules", "skills", "projects", "integrations", "bot", "backup")
+SECTIONS = ("harnesses", "language", "voice", "engineering", "rules", "skills", "plugins", "projects", "integrations", "bot", "backup")
 TOP_KEYS = set(SECTIONS) | {"instructions_file", "profile_extra"}
 
 HARNESS_IDS = {
@@ -68,6 +68,7 @@ def defaults(home, which=shutil.which, detected=None):
         "engineering": {"simplest": False, "comments": "why-only", "commit_policy": "ask", "commit_workflows": []},
         "rules": {"entries": None},
         "skills": {"entries": [], "bundled": ["harness-check", "harness-migrate"]},
+        "plugins": {"marketplaces": [], "entries": []},
         "projects": {"code_roots": [], "artifacts_exclude": [], "memory_dir": "memory", "projects_dir": "projects"},
         "integrations": {"instructions_hook": True, "rtk": bins["rtk"], "code_review_graph": bins["code_review_graph"]},
         "bot": {"enabled": False, "dir": "", "name": "the bot", "exceptions": list(BOT_EXCEPTIONS)},
@@ -142,6 +143,8 @@ def validate(a):
         _list(a["rules"]["entries"], "rules.entries")
     _list(a["skills"]["entries"], "skills.entries")
     _list(a["skills"]["bundled"], "skills.bundled")
+    _list(a["plugins"]["marketplaces"], "plugins.marketplaces")
+    _list(a["plugins"]["entries"], "plugins.entries")
     if not isinstance(a["profile_extra"], dict):
         raise AnswersError("profile_extra: expected an object")
     return a

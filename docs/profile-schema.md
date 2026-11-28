@@ -33,6 +33,10 @@ All fields except `version` are optional; a missing field means that wiring is s
 | `artifacts_exclude` | list of repo names | Repos that have a folder in `projects_dir` but must not get a `.artifacts` link. |
 | `cursor_hooks` | object | Generates `~/.cursor/hooks.json` and the scripts in `~/.cursor/hooks/`. See below. |
 | `cursor_user_rules` | path to a text file | Text `import` prints as the manual "Cursor account User Rules" step. |
+| `claude.plugins` | `{marketplaces, plugins}` | Claude Code plugins. See below. |
+| `integrations.install_hints` | object: binary name to text | Shown by `check` and `import` next to a hook command that is not installed. |
+| `antigravity_hooks` | path to a file | Rendered to `~/.gemini/config/hooks.json`. See below. |
+| `codex_config` | path to a file | Rendered to `~/.codex/config.toml` (mode 600). See below. |
 | `links` | list of `{src, dest}` | Escape hatch: extra links, applied last. |
 | `backup` | object | What `export` packs besides the profile folder. See below. |
 | `probe` | `{questions, key?, out_dir?}` | Used by `probe`: a questions file, the answer key (keep it outside `~/.agents`) and where to save answers (default `<profile>/probe-runs`). |
@@ -79,6 +83,38 @@ Antigravity reads `~/.gemini/config/skills`, linked to `~/.agents/skills`; the T
 - `extra`: raw entries for machine tools of your own. `event` and `position` are consumed; every other key
   (`command`, `matcher`, `timeout`) is copied into the entry. Per event the order is: `position: "first"`
   extras, the built-ins, then `position: "last"` extras (the default), each group in file order.
+
+- `check` and `import` warn for every executable the generated hooks call that is not found (the built-ins need
+  `jq` and their own binary; for `extra`, the first word of `command`, plus the script path when it is run through
+  `sh`, `bash`, `zsh`, `python` or `node`). `integrations.install_hints` maps a binary name to the text shown next to
+  the warning; without one the message is generic.
+
+### Claude Code plugins
+
+```json
+"claude": { "plugins": {
+  "marketplaces": [{ "name": "tools", "source": "owner/repo" }],
+  "plugins": [{ "name": "my-plugin@tools", "enabled": true }]
+} }
+```
+
+- `source` is whatever `claude plugin marketplace add` takes: `owner/repo`, a git URL or a path.
+- `apply` asks the `claude` CLI what is installed and prints the missing lines, marketplaces first:
+  `claude plugin marketplace add <source>`, `claude plugin install <name@marketplace>`, and
+  `claude plugin enable <name@marketplace>` for a plugin that is installed but disabled. With no `claude` CLI every
+  enabled plugin counts as missing. `apply --install-plugins` runs those lines (never with `--dry-run`).
+- Entries with `enabled: false` are only a record; they are never installed or checked.
+- A marketplace Claude Code ships with (such as `claude-plugins-official`) can be listed too; one that is used but not
+  listed is reported so you can add its source.
+- `check` warns once per enabled plugin that is not installed and enabled; `import` prints the lines as a manual step.
+
+### Rendered machine files
+
+`antigravity_hooks` and `codex_config` point at files inside the profile. `apply` writes them to
+`~/.gemini/config/hooks.json` and `~/.codex/config.toml`, replacing `$HOME` with the real home directory (a different
+real file already there is kept once as `<name>.pre-agent-harness`). Both files are rewritten by their tools too,
+so `check` only warns when the copy differs. Use this only for files without secrets; a file that holds a key
+belongs in `backup.secrets` and stays where it is.
 
 ### Backup
 

@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import shutil
 
 from . import tool
 
@@ -58,3 +59,56 @@ def scripts(cfg, profile_file):
                 text = f.read()
             out[fname] = text.replace("@@REFRESH@@", refresh_command(profile_file))
     return out
+
+
+NEEDS = {"instructions": ("jq",), "rtk": ("rtk", "jq"), "code_review_graph": ("code-review-graph", "jq")}
+INTERPRETERS = {"sh", "bash", "zsh", "python", "python3", "node"}
+SEARCH_DIRS = ("/opt/homebrew/bin", "~/.local/bin")  # the dirs the generated scripts add to PATH
+GENERIC_HINT = "install it, or remove the hook from the profile"
+
+
+def _found(name, home):
+    if "/" in name:
+        path = home + name[1:] if name.startswith("~/") else name
+        return os.path.isfile(path) and os.access(path, os.X_OK)
+    extra = [home + d[1:] if d.startswith("~") else d for d in SEARCH_DIRS]
+    return bool(shutil.which(name, path=os.pathsep.join([os.environ.get("PATH", ""), *extra])))
+
+
+def _command_needs(command):
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return []
+    if not tokens or tokens[0].startswith("."):
+        return []
+    needs = [tokens[0]]
+    if os.path.basename(tokens[0]) in INTERPRETERS and len(tokens) > 1 and not tokens[1].startswith("-"):
+        needs.append(tokens[1])
+    return needs
+
+
+def missing(cfg, home):
+    """(name, where) for each executable the generated hooks call that is not installed; a script argument must only exist."""
+    seen, out = set(), []
+
+    def need(name, where, script=False):
+        key = os.path.basename(name)
+        ok = _found(name, home) if not script else os.path.exists(home + name[1:] if name.startswith("~/") else name)
+        if key not in seen and not ok:
+            seen.add(key)
+            out.append((key, where))
+
+    for name in BUILTIN_ORDER:
+        if getattr(cfg, name):
+            for binary in NEEDS[name]:
+                need(binary, f"built-in {name.replace('_', '-')} hook")
+    for raw in cfg.extra:
+        names = _command_needs(raw["command"])
+        for i, name in enumerate(names):
+            need(name, f"cursor_hooks.extra {raw['event']}", script=i > 0)
+    return out
+
+
+def hint(name, hints):
+    return hints.get(name) or GENERIC_HINT

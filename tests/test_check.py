@@ -3,14 +3,18 @@ import io
 import os
 import shutil
 import unittest
+from unittest import mock
 
-from agent_harness import check, cli
+from agent_harness import check, cli, hooks
 from fixtures import SandboxTest, write
 
 
 class CheckTest(SandboxTest):
     def setUp(self):
         super().setUp()
+        patcher = mock.patch.object(hooks, "_found", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.apply()
 
     def statuses(self, status):

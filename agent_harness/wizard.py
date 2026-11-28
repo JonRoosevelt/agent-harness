@@ -2,7 +2,7 @@ import os
 from dataclasses import dataclass, field
 
 from . import answers as ans
-from . import rulesrc, skillsrc
+from . import plugins, rulesrc, skillsrc
 from .fetch import Remote
 from .skillsrc import SkillError
 
@@ -231,6 +231,33 @@ def _pick_from(ctx, spec, names):
     return ctx.prompt.multi(f"{spec} holds {len(names)} skills. Which to take?", {n: n for n in names}, [])
 
 
+def ask_plugins(ctx, a):
+    p, pl = ctx.prompt, a["plugins"]
+    if "claude" not in ans.adapters(a):
+        return
+    ctx.say("Claude Code plugins are recorded as name@marketplace; apply prints the install commands for the ones missing.")
+    if not pl["entries"]:
+        markets, entries = plugins.from_settings(ctx.home)
+        enabled = [e for e in entries if e["enabled"]]
+        if enabled and p.yesno(f"Found {len(enabled)} enabled plugins in your Claude settings ({', '.join(e['name'] for e in enabled)}). Record them?", True):
+            pl["entries"], pl["marketplaces"] = enabled, markets
+    known = {m["name"] for m in pl["marketplaces"]}
+    while True:
+        name = p.text("Add a plugin (name@marketplace; Enter to finish)", "")
+        if not name:
+            break
+        if "@" not in name:
+            ctx.say("  expected name@marketplace")
+            continue
+        market = name.split("@", 1)[1]
+        if market not in known:
+            source = p.text(f"Where is marketplace {market} (owner/repo, git URL or path; Enter if Claude Code already has it)", "")
+            if source:
+                pl["marketplaces"].append({"name": market, "source": source})
+            known.add(market)
+        pl["entries"].append({"name": name, "enabled": True})
+
+
 def ask_projects(ctx, a):
     p, pr = ctx.prompt, a["projects"]
     pr["code_roots"] = p.words("Folders holding your git checkouts", pr["code_roots"])
@@ -271,7 +298,7 @@ def ask_backup(ctx, a):
 
 ASKERS = {
     "harnesses": ask_harnesses, "language": ask_language, "voice": ask_voice, "engineering": ask_engineering,
-    "rules": ask_rules, "skills": ask_skills, "projects": ask_projects, "integrations": ask_integrations,
+    "rules": ask_rules, "skills": ask_skills, "plugins": ask_plugins, "projects": ask_projects, "integrations": ask_integrations,
     "bot": ask_bot, "backup": ask_backup,
 }
 

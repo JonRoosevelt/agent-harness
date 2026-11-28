@@ -47,6 +47,7 @@ All keys optional; this is the shape with its recommended defaults.
                    "commit_policy": "ask | workflows | autonomous", "commit_workflows": [] },
   "rules": { "entries": null },
   "skills": { "entries": [], "bundled": ["harness-check", "harness-migrate"] },
+  "plugins": { "marketplaces": [], "entries": [] },
   "projects": { "code_roots": [], "artifacts_exclude": [], "memory_dir": "memory", "projects_dir": "projects" },
   "integrations": { "instructions_hook": true, "rtk": false, "code_review_graph": false },
   "bot": { "enabled": false, "dir": "", "name": "the bot", "exceptions": ["chat_prose", "draft_prs", "..."] },
@@ -56,6 +57,8 @@ All keys optional; this is the shape with its recommended defaults.
 }
 ```
 
+- `plugins`: Claude Code plugins, `marketplaces` = `{name, source}` and `entries` = `{name: "plugin@marketplace", enabled}` (see `claude.plugins` in the schema). The wizard offers the enabled plugins it finds in
+  `~/.claude/settings.json`, reading only `enabledPlugins` and `extraKnownMarketplaces`.
 - `harnesses`: detected ones by default. `cursor-t3` and `t3` only change the generated text and notes; the adapters
   wired are `claude`, `cursor`, `codex`, `antigravity`.
 - `rules.entries`: `null` derives `caveman` from a caveman voice and `ponytail` from `engineering.simplest`.

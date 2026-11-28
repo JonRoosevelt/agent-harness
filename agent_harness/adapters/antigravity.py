@@ -1,6 +1,8 @@
 import glob
 import os
 
+from .files import render_file
+
 
 def apply(p, env):
     lk = env.lk
@@ -13,6 +15,8 @@ def apply(p, env):
         stem = os.path.splitext(os.path.basename(f))[0]
         lk.link(f, os.path.join(rules, stem + ".md"))
     lk.link(os.path.join(env.hub, "skills"), os.path.join(cfg, "skills"))
+    if p.antigravity_hooks:
+        render_file(env, p.antigravity_hooks, os.path.join(cfg, "hooks.json"))
 
     # T3 runs Antigravity from its own config root; a real skills/ folder there belongs to T3.
     pattern = os.path.join(env.home, ".t3", "userdata", "providers", "antigravity", "*", "config")
