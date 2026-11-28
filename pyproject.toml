@@ -1,0 +1,9 @@
+[project]
+name = "agent-harness"
+version = "0.1.0"
+description = "Wire one agent-instructions hub into every coding-agent harness from a private profile."
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.scripts]
+agent-harness = "agent_harness.cli:main"
