@@ -103,6 +103,49 @@ class ApplyTest(unittest.TestCase):
         with self.assertRaises(ProfileError):
             load(self.write_profile(), self.home)
 
+    def test_missing_notes_folder_is_created_and_check_warns_instead_of_crashing(self):
+        import shutil
+
+        from agent_harness import check
+
+        shutil.rmtree(os.path.join(self.profile_dir, "projects"))
+        results = check.run(self.write_profile(), self.home)
+        self.assertEqual([r.status for r in results if r.name == "project notes folder exists"], ["WARN"])
+        lk = self.apply()
+        self.assertTrue(os.path.isdir(os.path.join(self.profile_dir, "projects")))
+        self.assertFalse([a for a in lk.actions if a.dest.endswith(".agents/projects") and a.status == "missing"])
+
+    def test_claude_session_hook_is_merged_once_without_touching_other_keys(self):
+        settings = os.path.join(self.home, ".claude", "settings.json")
+        touch(settings, json.dumps({"model": "x", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "other"}]}]}}))
+        self.apply()
+        self.apply()
+        with open(settings) as f:
+            data = json.load(f)
+        commands = [h["command"] for e in data["hooks"]["SessionStart"] for h in e["hooks"]]
+        self.assertEqual(data["model"], "x")
+        self.assertEqual(commands[0], "other")
+        self.assertEqual(len([c for c in commands if "refresh --profile" in c]), 1)
+
+    def test_claude_session_hook_is_created_and_left_alone_when_already_there(self):
+        settings = os.path.join(self.home, ".claude", "settings.json")
+        self.apply()
+        with open(settings) as f:
+            self.assertIn("refresh --profile", f.read())
+        existing = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "$HOME/.agents/scripts/link-project-notes.sh"}]}]}}
+        touch(settings, json.dumps(existing))
+        self.apply()
+        with open(settings) as f:
+            self.assertEqual(json.load(f), existing)
+
+    def test_claude_settings_that_are_not_json_are_not_touched(self):
+        settings = os.path.join(self.home, ".claude", "settings.json")
+        touch(settings, "{broken")
+        lk = self.apply()
+        with open(settings) as f:
+            self.assertEqual(f.read(), "{broken")
+        self.assertTrue(lk.failed)
+
 
 if __name__ == "__main__":
     unittest.main()

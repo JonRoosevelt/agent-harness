@@ -120,6 +120,32 @@ class TransferTest(SandboxTest):
         self.assertIn("All checks passed.", printed)
         self.assertTrue(os.path.islink(os.path.join(home, "code", "demo", ".artifacts")))
 
+    def test_export_leaves_the_profile_git_folder_out(self):
+        write(os.path.join(self.profile_dir, ".git", "HEAD"), "ref: refs/heads/main\n")
+        names = zipfile.ZipFile(self.export()).namelist()
+        self.assertFalse([n for n in names if "/.git/" in n])
+
+    def test_notes_import_fills_only_what_the_git_profile_lacks(self):
+        zip_path = self.export()
+        home = self.new_home()
+        shutil.copytree(self.profile_dir, os.path.join(home, ".agent-profile"), symlinks=True,
+                        ignore=shutil.ignore_patterns("projects"))
+        write(os.path.join(home, ".agent-profile", "AGENTS.md"), "edited after the export")
+        restored = transfer.import_zip(zip_path, home, only_missing=True)
+        self.assertEqual(restored.backed_up, [])
+        with open(os.path.join(home, ".agent-profile", "AGENTS.md")) as f:
+            self.assertEqual(f.read(), "edited after the export")
+        self.assertTrue(os.path.isfile(os.path.join(home, ".agent-profile", "projects", "demo", "README.md")))
+
+    def test_cli_notes_import_needs_the_profile_first(self):
+        zip_path = self.export()
+        home = self.new_home()
+        buf = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": home}), contextlib.redirect_stderr(buf):
+            code = cli.main(["import", "--notes", zip_path])
+        self.assertEqual(code, 2)
+        self.assertIn("setup --import", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

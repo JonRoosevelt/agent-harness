@@ -34,4 +34,6 @@ def apply(p, env):
             lk.link(s.path, dest)
 
     _dir_link(lk, p.memory_dir, os.path.join(hub, "memory"))
+    if p.projects_dir:
+        lk.mkdir(p.projects_dir)
     _dir_link(lk, p.projects_dir, os.path.join(hub, "projects"))

@@ -14,6 +14,7 @@ setup [--profile DIR] [--answers FILE] [--edit SECTION] [--import SOURCE] [--for
 - `--edit SECTION`: re-ask one section (or take it from `--answers`), update `answers.json` and `profile.json`,
   re-render only that section's marked block of `AGENTS.md`.
 - `--import SOURCE`: skip the questions and bring an existing profile in; same as choosing it in the first question.
+  A profile kept in a private git repo plus a lean zip of the unversioned notes: `setup --import <git URL>`, then `import --notes <zip>` (restores only files the checkout lacks, never replaces one).
 - `--no-apply`: write the profile, skip `apply` and `check`.
 
 ## What it writes

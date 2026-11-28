@@ -17,6 +17,7 @@ agent-harness apply                    # link the hub and every enabled harness,
 agent-harness check                    # verify the wiring, exit 1 on FAIL
 agent-harness export --lean out.zip    # pack the profile (--with-secrets encrypts tokens)
 agent-harness import out.zip           # restore, apply, check, print manual steps
+agent-harness import --notes out.zip     # profile came from git: restore only what the zip has and the checkout lacks (notes, local files)
 agent-harness probe --checkout REPO    # send the profile's probe questions to claude and cursor-agent, save the answers
 ```
 

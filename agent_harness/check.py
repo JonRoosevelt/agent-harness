@@ -263,6 +263,9 @@ class Checker:
         p = self.p
         if not p.projects_dir:
             return
+        if not os.path.isdir(p.projects_dir):
+            self.warn("project notes folder exists", f"{short(p.projects_dir, self.home)} is missing: restore the notes with import --notes <zip>")
+            return
         repos = sorted(d for d in os.listdir(p.projects_dir) if os.path.isdir(os.path.join(p.projects_dir, d)))
         found = {}
         for main in git_checkouts(p.code_roots):

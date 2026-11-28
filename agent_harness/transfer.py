@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from . import tool
 from .profile import load
 
-SKIP_NAMES = {".DS_Store", "node_modules", "__pycache__", ".pytest_cache"}
+SKIP_NAMES = {".git", ".DS_Store", "node_modules", "__pycache__", ".pytest_cache"}
 PROFILE_PREFIX = "profile/"
 HOME_PREFIX = "home/"
 META = "meta.json"
@@ -218,8 +218,10 @@ def _backup(dest):
     os.replace(dest, dest + BACKUP_SUFFIX)
 
 
-def _place(zf, info, dest, root, report):
+def _place(zf, info, dest, root, report, only_missing=False):
     mode = info.external_attr >> 16
+    if only_missing and not info.is_dir() and os.path.lexists(dest):
+        return
     if info.is_dir():
         if (os.path.lexists(dest) and not os.path.isdir(dest)) or os.path.islink(dest):
             _backup(dest)
@@ -264,7 +266,7 @@ def read_manifest(zip_path):
         return zf.read("MANIFEST.txt").decode()
 
 
-def import_zip(zip_path, home, profile_dir=None):
+def import_zip(zip_path, home, profile_dir=None, only_missing=False):
     report = []
     try:
         zf = zipfile.ZipFile(zip_path)
@@ -283,10 +285,10 @@ def import_zip(zip_path, home, profile_dir=None):
             name = info.filename
             if name.startswith(PROFILE_PREFIX):
                 rel = _safe_rel(name[len(PROFILE_PREFIX):])
-                _place(zf, info, os.path.join(profile_dir, rel), profile_dir, report)
+                _place(zf, info, os.path.join(profile_dir, rel), profile_dir, report, only_missing)
             elif name.startswith(HOME_PREFIX):
                 rel = _safe_rel(name[len(HOME_PREFIX):])
-                _place(zf, info, os.path.join(home_root, rel), home_root, report)
+                _place(zf, info, os.path.join(home_root, rel), home_root, report, only_missing)
         if SECRETS in zf.namelist():
             _restore_secrets(zf.read(SECRETS), home_root, report)
         manifest = zf.read("MANIFEST.txt").decode()

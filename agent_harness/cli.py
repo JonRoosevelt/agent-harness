@@ -72,7 +72,10 @@ def cmd_export(args):
 def cmd_import(args):
     home = os.path.expanduser("~")
     try:
-        restored = transfer.import_zip(args.zip, home, os.path.expanduser(args.profile) if args.profile else None)
+        profile_dir = os.path.expanduser(args.profile) if args.profile else None
+        if args.notes and not os.path.isfile(os.path.join(profile_dir or os.path.join(home, ".agent-profile"), "profile.json")):
+            raise transfer.TransferError("--notes needs the profile in place first: run setup --import <git URL>, or pass --profile")
+        restored = transfer.import_zip(args.zip, home, profile_dir, only_missing=args.notes)
     except transfer.TransferError as e:
         print(f"import failed: {e}", file=sys.stderr)
         return 2
@@ -129,6 +132,7 @@ def main(argv=None):
     im = sub.add_parser("import", help="restore an export into HOME, then apply and check")
     im.add_argument("zip")
     im.add_argument("--profile", help="where to restore the profile (default: where it was exported from)")
+    im.add_argument("--notes", action="store_true", help="the profile came from git: restore only what is missing from the zip (project notes, machine-local files), never replace a file")
     st = with_profile(sub.add_parser("setup", help="ask the questions and generate the profile (or import an existing one)"))
     st.add_argument("--answers", help="answers.json: skip the questions")
     st.add_argument("--edit", metavar="SECTION", help="re-ask one section: " + ", ".join(SECTIONS))
