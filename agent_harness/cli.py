@@ -160,6 +160,7 @@ def main(argv=None):
     st.add_argument("--answers-template", nargs="?", const="agent-harness-answers.jsonc", metavar="FILE", help="write a commented answers file (default agent-harness-answers.jsonc) to edit, then run setup --answers FILE")
     st.add_argument("--edit", metavar="SECTION", help="re-ask one section: " + ", ".join(SECTIONS))
     st.add_argument("--import", dest="import_source", metavar="SOURCE", help="existing profile: migration zip, folder or git URL")
+    st.add_argument("--plain", action="store_true", help="line prompts even when the optional TUI (pip install 'agent-harness[tui]') is available")
     st.add_argument("--force", action="store_true", help="write into a profile folder that is not empty, or over an existing --answers-template file")
     st.add_argument("--no-apply", action="store_true", help="write the profile, do not apply or check")
     pr = with_profile(sub.add_parser("probe", help="run the profile's probe questions through the available agent CLIs"))

@@ -27,6 +27,26 @@ jobs:
           python bin/agent-harness setup --answers examples/answers.json
           python bin/agent-harness check
 
+  tui:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.13" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the tui extra
+        run: python -m pip install '.[tui]'
+      - name: Unit tests, including the TUI wizard tests (a missing questionary fails instead of skipping)
+        env:
+          AGENT_HARNESS_REQUIRE_TUI: "1"
+        run: python -m unittest discover tests
+
   privacy:
     runs-on: ubuntu-latest
     steps:

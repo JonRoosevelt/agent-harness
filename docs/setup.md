@@ -47,6 +47,18 @@ want left at the recommended default; leave `rules.entries` as `null` to derive 
 - Every prompt and answer is logged to `~/.agent-harness/setup-<timestamp>.log` (mode 600); its path is printed at the start
   and at the end. The wizard asks for no secrets, so the log holds none; a prompt that ever takes one must stay out of it.
 
+## Optional TUI
+
+`pip install 'agent-harness[tui]'` adds [questionary](https://github.com/tmbo/questionary) (prompt_toolkit). In a real terminal
+setup then shows arrow-key selects with the recommended item preselected, checkbox lists (Space ticks) for harnesses, plugins and
+other multi-picks, yes/no as Yes/No selects, text fields prefilled with the default, and Tab completion for paths (the last
+entry of a comma-separated list completes). `← back` is the last choice of every select and checkbox list; typing `back` in a
+text field does the same. The summary becomes a menu: Write the profile, Edit a section, Quit without writing. Ctrl+C still asks
+before quitting, the draft is still saved, and the session log still records every question and answer.
+
+The line prompts above stay the default and the fallback: `--plain` forces them, and so do piped stdin, `--answers`,
+`NO_COLOR`, `TERM=dumb` and a missing questionary.
+
 ## What it writes
 
 | File | What |

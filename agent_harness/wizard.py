@@ -355,17 +355,13 @@ def _confirm(ctx, a):
     while True:
         ctx.say("\nSummary:")
         ctx.say(summary(a))
-        answer = ctx.prompt.ask("Write the profile? [Y/n/edit <section>]: ").lower()
-        if answer in ("", "y", "yes"):
+        pick = ctx.prompt.review(list(ASKERS))
+        if pick == "write":
             return
-        if answer in ("n", "no"):
+        if pick == "quit":
             raise Quit()
-        name = answer[4:].strip() if answer.startswith("edit") else answer
-        if name not in ASKERS:
-            ctx.say(f"  answer y, n, or edit <section>: {', '.join(ans.SECTIONS)}")
-            continue
-        ctx.say(f"\n== {name} ==")
-        _redo(ctx, a, name)
+        ctx.say(f"\n== {pick} ==")
+        _redo(ctx, a, pick)
 
 
 def collect(ctx, provided, only=None, resume=None):

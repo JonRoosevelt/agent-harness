@@ -3,10 +3,12 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 
 from . import answers as ans
 from . import draft, render, rulesrc, skillsrc, template, tool, transfer
+from . import tui as tui_mod
 from .fetch import GitFetcher
 from .finish import apply_check_report, short
 from .prompt import Prompt, Quit
@@ -279,9 +281,18 @@ def _require_empty(ctx):
         raise SetupError(f"{short(ctx.profile_dir, ctx.home)} is not empty; use --force to write into it or --profile for another folder")
 
 
-def run_setup(args, home, input_fn=input, out=print, fetcher=None, which=shutil.which):
+def _make_tui(args, interactive, input_fn, out):
+    if not interactive or input_fn is not input or out is not print:
+        return None
+    if not tui_mod.wanted(getattr(args, "plain", False), os.environ, sys.stdin, sys.stdout):
+        return None
+    return tui_mod.Tui()
+
+
+def run_setup(args, home, input_fn=input, out=print, fetcher=None, which=shutil.which, tui=None):
     interactive = not args.answers and not args.import_source
-    prompt = Prompt(interactive, input_fn, out, home)
+    tui = tui or _make_tui(args, interactive, input_fn, out)
+    prompt = Prompt(interactive, input_fn, out, home, tui)
     own = fetcher is None
     fetcher = fetcher or GitFetcher()
     pd = expand(args.profile, home)
@@ -346,7 +357,10 @@ def _run(args, ctx, interactive, out):
     source = args.import_source
     resume = None
     if interactive:
-        out("agent-harness setup: Enter accepts the recommended answer in [brackets]. Ctrl+C asks before quitting.\n")
+        if ctx.prompt.tui:
+            out("agent-harness setup: arrows move, Space ticks, Enter accepts the highlighted (recommended) answer. Ctrl+C asks before quitting. --plain for line prompts.\n")
+        else:
+            out("agent-harness setup: Enter accepts the recommended answer in [brackets]. Ctrl+C asks before quitting.\n")
         ctx.draft_path = draft.path_for(pd)
         resume, stop = _offer_resume(ctx, out)
         if stop:

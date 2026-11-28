@@ -3,6 +3,8 @@ import glob
 import os
 import sys
 
+from .tui import BACK
+
 try:
     import readline
 except ImportError:
@@ -34,8 +36,9 @@ def path_completer(home):
 
 class Prompt:
 
-    def __init__(self, interactive, input_fn=input, out=print, home=None):
+    def __init__(self, interactive, input_fn=input, out=print, home=None, tui=None):
         self.interactive = interactive
+        self.tui = tui
         self._input = input_fn
         self._out = out
         self.home = home or os.path.expanduser("~")
@@ -44,7 +47,7 @@ class Prompt:
         self.before = None
         self.asked = 0
         self.log_path = None
-        self._editing = bool(readline and interactive and input_fn is builtins.input and sys.stdin.isatty())
+        self._editing = bool(readline and interactive and not tui and input_fn is builtins.input and sys.stdin.isatty())
         if self._editing:
             readline.set_completer_delims(" \t\n,")
             readline.parse_and_bind("bind ^I rl_complete" if "libedit" in (readline.__doc__ or "") else "tab: complete")
@@ -70,6 +73,8 @@ class Prompt:
 
     def _confirm_quit(self):
         saved = "Your answers so far are saved." if self.before else "Nothing has been written yet."
+        if self.tui:
+            return self.tui.confirm_quit(f"Quit setup? {saved}")
         try:
             answer = self._input(f"\nQuit setup? {saved} [y/N]: ")
         except (KeyboardInterrupt, EOFError):
@@ -98,18 +103,64 @@ class Prompt:
         self.asked += 1
         return answer
 
-    def ask(self, question):
-        return self._read(question, allow_back=False)
+    def _tui(self, question, ask, text=False, allow_back=True):
+        if self.before:
+            self.before()
+        self._log(f"? {question}")
+        while True:
+            try:
+                answer = ask(self.back_ok and allow_back)
+            except (KeyboardInterrupt, EOFError):
+                if self._confirm_quit():
+                    raise Quit() from None
+                continue
+            break
+        if answer is BACK or (text and self.back_ok and allow_back and answer.strip().lower() in ("back", "<")):
+            self._log("> back")
+            raise Back()
+        self._log("> " + (", ".join(answer) if isinstance(answer, list) else str(answer)))
+        self.asked += 1
+        return answer
+
+    def review(self, sections):
+        if self.tui:
+            return self._review_tui(sections)
+        while True:
+            answer = self._read("Write the profile? [Y/n/edit <section>]: ", allow_back=False).lower()
+            if answer in ("", "y", "yes"):
+                return "write"
+            if answer in ("n", "no"):
+                return "quit"
+            name = answer[4:].strip() if answer.startswith("edit") else answer
+            if name in sections:
+                return name
+            self.say(f"  answer y, n, or edit <section>: {', '.join(sections)}")
+
+    def _review_tui(self, sections):
+        menu = {"write": "Write the profile", "edit": "Edit a section", "quit": "Quit without writing"}
+        while True:
+            pick = self._tui("Write the profile?", lambda back: self.tui.select("Write the profile?", menu, "write", False), allow_back=False)
+            if pick != "edit":
+                return pick
+            try:
+                return self._tui("Edit which section?", lambda back: self.tui.select("Edit which section?", {s: s for s in sections}, sections[0], True))
+            except Back:
+                continue
 
     def text(self, question, default="", path=False):
         if not self.interactive:
             return default
+        if self.tui:
+            return self._tui(question, lambda back: self.tui.text(question, default, path, back), text=True).strip() or default
         shown = f" [{default}]" if default else ""
         return self._read(f"{question}{shown}: ", path) or default
 
     def yesno(self, question, default):
         if not self.interactive:
             return default
+        if self.tui:
+            pick = self._tui(question, lambda back: self.tui.select(question, {"yes": "Yes", "no": "No"}, "yes" if default else "no", back))
+            return pick == "yes"
         while True:
             hint = "Y/n" if default else "y/N"
             answer = self._read(f"{question} [{hint}]: ").lower()
@@ -123,6 +174,8 @@ class Prompt:
     def choice(self, question, options, default):
         if not self.interactive:
             return default
+        if self.tui:
+            return self._tui(question, lambda back: self.tui.select(question, options, default, back))
         keys = list(options)
         self.say(question)
         for i, key in enumerate(keys, 1):
@@ -139,6 +192,8 @@ class Prompt:
     def multi(self, question, options, defaults):
         if not self.interactive:
             return list(defaults)
+        if self.tui:
+            return self._tui(question, lambda back: self.tui.checkbox(question, options, defaults, back))
         keys = list(options)
         self.say(question)
         for i, key in enumerate(keys, 1):
@@ -163,7 +218,11 @@ class Prompt:
     def words(self, question, default, path=False):
         if not self.interactive:
             return list(default)
-        answer = self._read(f"{question} (comma-separated, 'none' clears) [{', '.join(default)}]: ", path)
+        if self.tui:
+            hint = f"{question} (comma-separated, 'none' clears)"
+            answer = self._tui(hint, lambda back: self.tui.text(hint, ", ".join(default), path, back), text=True).strip()
+        else:
+            answer = self._read(f"{question} (comma-separated, 'none' clears) [{', '.join(default)}]: ", path)
         if not answer:
             return list(default)
         return [] if answer.lower() == "none" else [p.strip() for p in answer.split(",") if p.strip()]
