@@ -1,4 +1,6 @@
 import os
+import shutil
+import textwrap
 from dataclasses import dataclass, field
 
 from . import answers as ans
@@ -340,7 +342,10 @@ def summary(a):
         ("backup", f"exports to {bk['export_dir']}; secrets {'included' if bk['with_secrets'] else 'left out'}"),
     ]
     width = max(len(name) for name, _ in rows)
-    return "\n".join(f"  {name.ljust(width)}  {text}" for name, text in rows)
+    cols = max(60, shutil.get_terminal_size((100, 32)).columns - 1)
+    pad = " " * (width + 4)
+    return "\n".join(textwrap.fill(text, cols, initial_indent=f"  {name.ljust(width)}  ", subsequent_indent=pad,
+                                   break_long_words=False, break_on_hyphens=False) for name, text in rows)
 
 
 def _redo(ctx, a, section):

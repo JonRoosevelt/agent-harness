@@ -2,7 +2,6 @@ import importlib.util
 
 BACK = object()
 BACK_TITLE = "← back"
-RECOMMENDED = "  (recommended)"
 BASE_STYLE = [("qmark", "fg:#5f819d"), ("question", "bold"), ("answer", "fg:#FF9D00 bold"), ("pointer", "fg:#FF9D00 bold"),
               ("highlighted", "fg:#FF9D00 bold")]
 
@@ -46,17 +45,18 @@ class Tui:
         return question.unsafe_ask()
 
     def select(self, message, options, default, back):
-        choices = [self.q.Choice(label + (RECOMMENDED if key == default else ""), value=key) for key, label in options.items()]
+        choices = [self.q.Choice(label, value=key) for key, label in options.items()]
+        hint = f"(arrows, Enter; recommended: {options[default]})" if default in options else "(arrows, Enter)"
         if back:
             choices.append(self.q.Choice(BACK_TITLE, value=BACK))
-        return self._run(message, self.q.select(message, choices=choices, default=default, instruction="(arrows, Enter)", style=self.select_style))
+        return self._run(message, self.q.select(message, choices=choices, default=default, instruction=hint, style=self.select_style))
 
     def checkbox(self, message, options, defaults, back):
-        choices = [self.q.Choice(label + (RECOMMENDED if key in defaults else ""), value=key, checked=key in defaults)
+        choices = [self.q.Choice(label, value=key, checked=key in defaults)
                    for key, label in options.items()]
         if back:
             choices.append(self.q.Choice(BACK_TITLE, value=BACK))
-        picked = self._run(message, self.q.checkbox(message, choices=choices, instruction="(arrows, Space ticks, Enter confirms)", style=self.checkbox_style))
+        picked = self._run(message, self.q.checkbox(message, choices=choices, instruction="(arrows, Space ticks, Enter confirms; recommended ones start ticked)", style=self.checkbox_style))
         return BACK if BACK in picked else picked
 
     def text(self, message, default, path, back):

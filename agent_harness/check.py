@@ -268,7 +268,7 @@ class Checker:
             return
         lost = hooks.missing(p.cursor_hooks, self.home)
         for name, where in lost:
-            self.warn(f"Cursor hook command {name} is installed", f"not found ({where}): {hooks.hint(name, p.install_hints)}")
+            self.warn(f"Cursor hook command {name} is not installed", f"needed by {where}: {hooks.hint(name, p.install_hints)}")
         if not lost:
             self.add("PASS", "every command the Cursor hooks call is installed")
 
@@ -295,7 +295,7 @@ class Checker:
         lost = pl.install + pl.enable
         for name in lost:
             how = "enable" if name in pl.enable else "install"
-            self.warn(f"Claude plugin {name} is installed and enabled", f"{'' if pl.cli else 'claude CLI not found or unreadable; '}run: claude plugin {how} {name}")
+            self.warn(f"Claude plugin {name} is not {'enabled' if name in pl.enable else 'installed'}", f"{'' if pl.cli else 'claude CLI not found or unreadable; '}run: claude plugin {how} {name}")
         if not lost:
             self.add("PASS", "every enabled Claude plugin is installed")
 

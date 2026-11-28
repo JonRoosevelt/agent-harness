@@ -211,9 +211,9 @@ class ApplyAndCheckTest(PluginBase):
         self.apply()
         self.installed([("a@tools", True), ("b@tools", False)])
         warned = {n: r for n, r in self.check().items() if r.status == "WARN" and n.startswith("Claude plugin")}
-        self.assertEqual(sorted(warned), ["Claude plugin b@tools is installed and enabled", "Claude plugin c@extras is installed and enabled"])
-        self.assertIn("claude plugin enable b@tools", warned["Claude plugin b@tools is installed and enabled"].detail)
-        self.assertIn("claude plugin install c@extras", warned["Claude plugin c@extras is installed and enabled"].detail)
+        self.assertEqual(sorted(warned), ["Claude plugin b@tools is not enabled", "Claude plugin c@extras is not installed"])
+        self.assertIn("claude plugin enable b@tools", warned["Claude plugin b@tools is not enabled"].detail)
+        self.assertIn("claude plugin install c@extras", warned["Claude plugin c@extras is not installed"].detail)
         self.assertEqual([n for n, r in self.check().items() if r.status == "FAIL"], [])
 
     def test_check_passes_when_all_are_installed(self):
@@ -263,8 +263,8 @@ class HookBinaryTest(SandboxTest):
         with mock.patch.object(hooks, "_found", lambda name, home: os.path.basename(name) != "tool"):
             warned = {n: r for n, r in self.check().items() if r.status == "WARN"}
             steps = "\n".join(finish.manual_steps(p, finish.Env(self.home, None)))
-        self.assertEqual(list(warned), ["Cursor hook command tool is installed"])
-        self.assertIn("brew install the-tool", warned["Cursor hook command tool is installed"].detail)
+        self.assertEqual(list(warned), ["Cursor hook command tool is not installed"])
+        self.assertIn("brew install the-tool", warned["Cursor hook command tool is not installed"].detail)
         self.assertIn("Cursor hook command tool not found (cursor_hooks.extra sessionStart): brew install the-tool.", steps)
 
     def test_script_argument_only_needs_to_exist(self):
