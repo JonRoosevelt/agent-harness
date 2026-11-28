@@ -6,6 +6,15 @@ in your profile (see [docs/profile-schema.md](docs/profile-schema.md)).
 
 ![How it works: you edit ~/.agent-profile, agent-harness apply generates ~/.agents, every tool reads it](docs/how-it-works.png)
 
+## Install
+
+```
+pipx install "agent-harness[tui] @ git+https://github.com/JonRoosevelt/agent-harness"   # TUI menus
+pipx install "git+https://github.com/JonRoosevelt/agent-harness"                       # stdlib only
+```
+
+From a clone: `pipx install --editable '.[tui]'`. Without pipx, run `bin/agent-harness` from the clone with any Python 3.9+.
+
 ## Use
 
 ```
