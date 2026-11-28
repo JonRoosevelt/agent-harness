@@ -6,6 +6,7 @@ import unittest
 
 from agent_harness.apply import run
 from agent_harness.profile import ProfileError, load
+from fixtures import FakeFetcher
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -52,6 +53,7 @@ class ApplyTest(unittest.TestCase):
         return path
 
     def apply(self, **kw):
+        kw.setdefault("fetcher", FakeFetcher())
         return run(self.write_profile(), self.home, **kw)
 
     def test_links_idempotent_and_missing_github_skill_reported(self):
@@ -61,8 +63,7 @@ class ApplyTest(unittest.TestCase):
         self.assertTrue(os.path.islink(os.path.join(self.home, ".gemini", "config", "rules", "a.md")))
         with open(os.path.join(self.home, ".claude", "CLAUDE.md")) as f:
             self.assertEqual(f.readline().strip(), "@~/.agents/AGENTS.md")
-        self.assertEqual([a.dest for a in lk.actions if a.status == "missing"],
-                         [os.path.join(self.home, ".claude", "skills", "up")])
+        self.assertIn(os.path.join(self.home, ".claude", "skills", "up"), [a.dest for a in lk.actions if a.status == "missing"])
         again = self.apply()
         self.assertEqual({a.status for a in again.actions} - {"ok", "missing"}, set())
 

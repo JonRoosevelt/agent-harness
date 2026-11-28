@@ -26,6 +26,11 @@ class Linker:
             return True
         return any(path == p or path.startswith(p + os.sep) for p in self._planned_links)
 
+    def plan(self, path):
+        while path and not os.path.exists(path) and path not in self._planned_dirs:
+            self._planned_dirs.add(path)
+            path = os.path.dirname(path)
+
     def mkdir(self, path):
         if os.path.isdir(path):
             return

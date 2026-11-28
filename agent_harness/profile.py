@@ -7,7 +7,7 @@ HARNESSES = ("claude", "cursor", "codex", "antigravity")
 TOP_KEYS = {
     "version", "harnesses", "instructions", "rules", "skills", "commands_dir", "agents_dir",
     "scripts_dir", "memory_dir", "projects_dir", "code_roots", "artifacts_exclude", "cursor_hooks",
-    "cursor_user_rules", "links", "backup", "bot", "check",
+    "cursor_user_rules", "links", "backup", "bot", "check", "probe",
 }
 SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
@@ -24,6 +24,7 @@ class Skill:
     repo: str = ""
     subpath: str = ""
     sha: str = ""
+    url: str = ""
 
     def hub_dest(self, hub):
         return os.path.join(hub, "skills", self.name)
@@ -57,6 +58,15 @@ class Backup:
     extra: list = field(default_factory=list)
     lean_exclude: list = field(default_factory=list)
     secrets: list = field(default_factory=list)
+    export_dir: str = ""
+    with_secrets: bool = False
+
+
+@dataclass
+class Probe:
+    questions: str
+    key: str = ""
+    out_dir: str = ""
 
 
 @dataclass
@@ -84,6 +94,7 @@ class Profile:
     instructions: str = ""
     rules_dir: str = ""
     rules: list = field(default_factory=list)
+    rules_public: list = field(default_factory=list)
     skills: list = field(default_factory=list)
     commands_dir: str = ""
     agents_dir: str = ""
@@ -98,6 +109,7 @@ class Profile:
     backup: Backup = field(default_factory=Backup)
     bot: object = None
     check: CheckConfig = field(default_factory=CheckConfig)
+    probe: object = None
 
 
 class _Reader:
@@ -132,13 +144,13 @@ def _object(value, where, allowed):
     return value
 
 
-def _skill(raw, i, rd):
-    where = f"skills[{i}]"
+def _skill(raw, i, rd, where="skills", default_dir="vendor/skills"):
+    where = f"{where}[{i}]"
     raw = _object(raw, where, {"name", "source"})
     name = raw.get("name")
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
         raise ProfileError(f"{where}.name: expected a plain folder name")
-    src = _object(raw.get("source"), f"{where}.source", {"kind", "path", "repo", "sha"})
+    src = _object(raw.get("source"), f"{where}.source", {"kind", "path", "repo", "sha", "url"})
     kind = src.get("kind")
     if kind == "local":
         return Skill(name, "local", path=rd.path(src.get("path"), f"{where}.source.path"))
@@ -150,8 +162,11 @@ def _skill(raw, i, rd):
         sha = src.get("sha", "")
         if not isinstance(sha, str) or not SHA.match(sha):
             raise ProfileError(f"{where}.source.sha: expected a commit hash")
-        path = rd.path(src["path"], f"{where}.source.path") if src.get("path") else ""
-        return Skill(name, "github", path=path, repo="/".join(parts[:2]), subpath="/".join(parts[2:]), sha=sha)
+        path = rd.path(src.get("path") or f"{default_dir}/{name}", f"{where}.source.path")
+        url = src.get("url", "")
+        if not isinstance(url, str):
+            raise ProfileError(f"{where}.source.url: expected a string")
+        return Skill(name, "github", path=path, repo="/".join(parts[:2]), subpath="/".join(parts[2:]), sha=sha, url=url)
     raise ProfileError(f"{where}.source.kind: expected 'local' or 'github'")
 
 
@@ -183,8 +198,12 @@ def _cursor_hooks(raw):
 
 
 def _backup(raw, rd):
-    raw = _object(raw, "backup", {"extra", "lean_exclude", "secrets"})
+    raw = _object(raw, "backup", {"extra", "lean_exclude", "secrets", "export_dir", "with_secrets"})
     b = Backup()
+    b.export_dir = rd.opt_path(raw, "export_dir")
+    b.with_secrets = raw.get("with_secrets", False)
+    if not isinstance(b.with_secrets, bool):
+        raise ProfileError("backup.with_secrets: expected true or false")
     for i, item in enumerate(raw.get("extra", [])):
         item = _object(item, f"backup.extra[{i}]", {"path", "exclude"})
         exclude = _str_list(item.get("exclude", []), f"backup.extra[{i}].exclude")
@@ -198,6 +217,11 @@ def _bot(raw, rd):
     raw = _object(raw, "bot", {"dir", "brief", "policy"})
     folder = rd.path(raw.get("dir"), "bot.dir")
     return Bot(folder, os.path.join(folder, raw.get("brief", "brief.md")), os.path.join(folder, raw.get("policy", "policy.md")))
+
+
+def _probe(raw, rd):
+    raw = _object(raw, "probe", {"questions", "key", "out_dir"})
+    return Probe(rd.path(raw.get("questions"), "probe.questions"), rd.opt_path(raw, "key"), rd.opt_path(raw, "out_dir"))
 
 
 def _check(raw):
@@ -237,9 +261,10 @@ def load(file, home):
         raise ProfileError(f"harnesses: expected a list of {HARNESSES}")
 
     p.instructions = rd.opt_path(raw, "instructions")
-    rules = _object(raw.get("rules", {}), "rules", {"dir", "files"})
+    rules = _object(raw.get("rules", {}), "rules", {"dir", "files", "public"})
     p.rules_dir = rd.opt_path(rules, "dir")
     p.rules = rd.path_list(rules.get("files", []), "rules.files")
+    p.rules_public = [_skill(r, i, rd, "rules.public", "rules") for i, r in enumerate(rules.get("public", []))]
     p.skills = [_skill(s, i, rd) for i, s in enumerate(raw.get("skills", []))]
     names = [s.name for s in p.skills]
     dupes = sorted({n for n in names if names.count(n) > 1})
@@ -260,6 +285,8 @@ def load(file, home):
     if "bot" in raw:
         p.bot = _bot(raw["bot"], rd)
     p.check = _check(raw.get("check", {}))
+    if "probe" in raw:
+        p.probe = _probe(raw["probe"], rd)
 
     for i, item in enumerate(raw.get("links", [])):
         item = _object(item, f"links[{i}]", {"src", "dest"})

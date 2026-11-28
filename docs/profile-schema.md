@@ -22,6 +22,7 @@ All fields except `version` are optional; a missing field means that wiring is s
 | `instructions` | path to a file | `~/.agents/AGENTS.md`, `~/.codex/AGENTS.md`, `~/.gemini/config/rules/agents.md` link to it; `~/.claude/CLAUDE.md` gets the line `@~/.agents/AGENTS.md` prepended (the file itself is never replaced). |
 | `rules.dir` | path to a folder | Linked as `~/.agents/rules` and `~/.cursor/rules`. |
 | `rules.files` | list of paths, in order | Linked into `~/.agents/rules/` one by one when `rules.dir` is absent, and into `~/.gemini/config/rules/<stem>.md` for Antigravity. |
+| `rules.public` | list of `{name, source}` | Public rule files, same `source` shape as a GitHub skill with `path` = the vendored file. `apply` fetches a missing copy (and its `LICENSE` next to it). |
 | `skills` | list of `{name, source}` | See below. |
 | `commands_dir` | path | `~/.claude/commands`, `~/.cursor/commands`. |
 | `agents_dir` | path | `~/.claude/agents`, `~/.cursor/agents`. |
@@ -34,6 +35,7 @@ All fields except `version` are optional; a missing field means that wiring is s
 | `cursor_user_rules` | path to a text file | Text `import` prints as the manual "Cursor account User Rules" step. |
 | `links` | list of `{src, dest}` | Escape hatch: extra links, applied last. |
 | `backup` | object | What `export` packs besides the profile folder. See below. |
+| `probe` | `{questions, key?, out_dir?}` | Used by `probe`: a questions file, the answer key (keep it outside `~/.agents`) and where to save answers (default `<profile>/probe-runs`). |
 | `bot` | `{dir, brief?, policy?}` | Optional bot profile folder (defaults `brief.md`, `policy.md` inside it); `check` verifies the brief loads `~/.agents/AGENTS.md`. |
 | `check` | object | Personal inputs for `check`. See below. |
 
@@ -46,10 +48,10 @@ All fields except `version` are optional; a missing field means that wiring is s
 
 - `local`: linked as `~/.agents/skills/<name>` and `~/.claude/skills/<name>`. When the path already is
   `~/.agents/skills/<name>` the hub link is skipped (the folder is used in place).
-- `github`: pinned by commit hash. Fetching is not implemented yet. With an optional `path` (a copy kept
-  in the profile) `~/.agents/skills/<name>` is linked to it; without one, `apply` expects the folder to
-  already exist in `~/.agents/skills` and reports `missing` while it is absent. Either way
-  `~/.claude/skills/<name>` links to `~/.agents/skills/<name>`.
+- `github`: pinned by commit hash. `path` is the vendored copy in the profile (default `vendor/skills/<name>`);
+  when it is missing `apply` fetches `repo` at `sha` into it (GitHub tarball, `git` as fallback; an optional `url`
+  names another git host) and reports `fetch`, or `missing` when the fetch fails. `~/.agents/skills/<name>` links to the
+  copy and `~/.claude/skills/<name>` to that.
 
 Antigravity reads `~/.gemini/config/skills`, linked to `~/.agents/skills`; the T3 mirror
 (`~/.t3/userdata/providers/antigravity/*/config/rules`) is linked to `~/.gemini/config/rules`.
@@ -91,6 +93,8 @@ Antigravity reads `~/.gemini/config/skills`, linked to `~/.agents/skills`; the T
 - `export` packs the whole profile folder (links that stay inside it are kept, others are listed and skipped)
   plus each `extra` path under HOME, minus its `exclude` names (a trailing `/` matches folders only).
 - `--lean` also drops names matching `lean_exclude` inside `projects_dir`.
+- `export_dir` is the default folder for `export` (default `~/Desktop`); `with_secrets: true` makes `--with-secrets` the
+  default (`--no-secrets` overrides it for one run).
 - `--with-secrets` packs the `secrets` files (under HOME) encrypted with `openssl enc -aes-256-cbc -pbkdf2`;
   the passphrase comes from `MIGRATE_PASSPHRASE` or a prompt.
 
@@ -109,6 +113,7 @@ All keys optional.
 
 ## Commands
 
+- `setup`, `probe`: see [setup.md](setup.md); `probe --checkout REPO` runs `probe.questions` through `claude -p` and `cursor-agent -p` from that checkout and saves each answer. Scoring stays manual.
 - `apply [--dry-run]`: described under Behaviour.
 - `check`: prints `PASS`, `FAIL`, `WARN` or `SKIP` per check and exits 1 on any `FAIL`. `SKIP` means a prerequisite
   is absent (no checkout of a repo that has notes, no T3 Antigravity config, no bot brief). `WARN` marks duplicate

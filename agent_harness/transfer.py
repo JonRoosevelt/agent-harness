@@ -115,8 +115,8 @@ def _add(zf, arcname, source):
         zf.write(source, arcname)
 
 
-def default_output():
-    desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+def default_output(export_dir=""):
+    desktop = export_dir or os.path.join(os.path.expanduser("~"), "Desktop")
     folder = desktop if os.path.isdir(desktop) else os.path.expanduser("~")
     return os.path.join(folder, f"agent-migration-{time.strftime('%Y-%m-%d')}.zip")
 
