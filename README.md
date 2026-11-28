@@ -9,7 +9,7 @@ agent-harness apply --profile ~/.agent-profile --dry-run
 agent-harness apply --profile ~/.agent-profile
 ```
 
-Python 3.9+, standard library only. Status: phase 1 (`apply`); `setup`, `check`, `export`, `import`,
+Python 3.9+, standard library only. Status: `apply` is implemented; `setup`, `check`, `export`, `import`,
 `probe` are stubs.
 
 ## Tests

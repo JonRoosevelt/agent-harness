@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 HARNESSES = ("claude", "cursor", "codex", "antigravity")
 TOP_KEYS = {
     "version", "harnesses", "instructions", "rules", "skills", "commands_dir", "agents_dir",
-    "scripts_dir", "memory_dir", "projects_dir", "code_roots", "cursor_hooks", "links",
+    "scripts_dir", "memory_dir", "projects_dir", "code_roots", "artifacts_exclude", "cursor_hooks",
+    "links",
 }
 SHA = re.compile(r"^[0-9a-f]{7,40}$")
 
@@ -50,6 +51,7 @@ class Profile:
     memory_dir: str = ""
     projects_dir: str = ""
     code_roots: list = field(default_factory=list)
+    artifacts_exclude: list = field(default_factory=list)
     cursor_hooks_dir: str = ""
     cursor_hooks_config: str = ""
     links: list = field(default_factory=list)
@@ -105,7 +107,8 @@ def _skill(raw, i, rd):
         sha = src.get("sha", "")
         if not isinstance(sha, str) or not SHA.match(sha):
             raise ProfileError(f"{where}.source.sha: expected a commit hash")
-        return Skill(name, "github", repo="/".join(parts[:2]), subpath="/".join(parts[2:]), sha=sha)
+        path = rd.path(src["path"], f"{where}.source.path") if src.get("path") else ""
+        return Skill(name, "github", path=path, repo="/".join(parts[:2]), subpath="/".join(parts[2:]), sha=sha)
     raise ProfileError(f"{where}.source.kind: expected 'local' or 'github'")
 
 
@@ -139,6 +142,9 @@ def load(file, home):
     for key in ("commands_dir", "agents_dir", "scripts_dir", "memory_dir", "projects_dir"):
         setattr(p, key, rd.opt_path(raw, key))
     p.code_roots = rd.path_list(raw.get("code_roots", []), "code_roots")
+    p.artifacts_exclude = raw.get("artifacts_exclude", [])
+    if not isinstance(p.artifacts_exclude, list) or not all(isinstance(n, str) for n in p.artifacts_exclude):
+        raise ProfileError("artifacts_exclude: expected a list of repo names")
 
     hooks = _object(raw.get("cursor_hooks", {}), "cursor_hooks", {"dir", "config"})
     p.cursor_hooks_dir = rd.opt_path(hooks, "dir")

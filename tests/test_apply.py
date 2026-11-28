@@ -80,6 +80,19 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.home), ["code"])
         self.assertEqual(os.listdir(self.repo), [".git"])
 
+    def test_github_skill_with_vendored_path_is_linked_into_the_hub(self):
+        touch(os.path.join(self.profile_dir, "skills", "up", "SKILL.md"))
+        self.profile["skills"][1]["source"]["path"] = "skills/up"
+        lk = self.apply()
+        hub_link = os.path.join(self.home, ".agents", "skills", "up")
+        self.assertEqual(os.path.realpath(hub_link), os.path.realpath(os.path.join(self.profile_dir, "skills", "up")))
+        self.assertEqual([a for a in lk.actions if a.status == "missing"], [])
+
+    def test_artifacts_exclude_skips_the_repo(self):
+        self.profile["artifacts_exclude"] = ["demo"]
+        self.apply()
+        self.assertFalse(os.path.lexists(os.path.join(self.repo, ".artifacts")))
+
     def test_profile_rejects_unknown_key_and_bad_sha(self):
         self.profile["typo"] = 1
         with self.assertRaises(ProfileError):

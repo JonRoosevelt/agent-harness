@@ -30,7 +30,7 @@ def apply(p, env):
             continue
         remote = _git(main, "remote", "get-url", "origin") or ""
         repo = os.path.basename(remote.rstrip("/")).removesuffix(".git")
-        if not repo or not os.path.isdir(os.path.join(p.projects_dir, repo)):
+        if not repo or repo in p.artifacts_exclude or not os.path.isdir(os.path.join(p.projects_dir, repo)):
             continue
         listed = _worktrees(main)
         if listed is None:
